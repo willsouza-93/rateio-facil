@@ -5,16 +5,29 @@ const brl=value=>new RegExp('R\\$\\s*'+value.replace('.','\\.'));
 const nameField=page=>page.getByRole('textbox',{name:'Item',exact:true});
 const valueField=page=>page.getByRole('textbox',{name:'Valor',exact:true});
 const peopleDialog=page=>page.getByRole('dialog',{name:'Gerenciar pessoas'});
+async function settled(page){
+  await expect.poll(()=>page.evaluate(()=>document.body.getAttribute('aria-busy'))).toBeNull();
+}
+async function acceptDialog(page,button,expected){
+  const handled=page.waitForEvent('dialog').then(async d=>{
+    const message=d.message();await d.accept();
+    if(expected)expect(message).toContain(expected);
+  });
+  await Promise.all([handled,button.click()]);
+  await settled(page);
+}
 async function openApp(page){
   await page.addInitScript(key=>localStorage.setItem(key,'1'),TUTORIAL);
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Rateio: divisão + itens pessoais'})).toBeVisible();
 }
-async function people(page,names){
+async function people(page,names,{rejected=false}={}){
   await page.getByRole('button',{name:'Gerenciar pessoas'}).click();
   for(const name of names){
     await peopleDialog(page).getByRole('textbox',{name:'Nome da pessoa'}).fill(name);
     await peopleDialog(page).getByRole('button',{name:'Adicionar pessoa'}).click();
+    await settled(page);
+    if(!rejected)await expect(page.getByTestId('person-row').filter({hasText:name})).toBeVisible();
   }
   await peopleDialog(page).getByRole('button',{name:'Fechar'}).click();
 }
@@ -22,6 +35,8 @@ async function note(page,name,payer){
   await page.getByRole('textbox',{name:'Nome da nota'}).fill(name);
   await page.getByRole('combobox',{name:'Quem pagou essa nota?'}).selectOption(payer);
   await page.getByRole('button',{name:'Adicionar nota'}).click();
+  await settled(page);
+  await expect(page.getByTestId('note-row').filter({hasText:name})).toBeVisible();
 }
 async function item(page,name,value,owner){
   await nameField(page).fill(name);
@@ -31,6 +46,8 @@ async function item(page,name,value,owner){
     await page.getByRole('combobox',{name:'Dono do item'}).selectOption(owner);
   }
   await page.getByRole('button',{name:'Salvar item'}).click();
+  await settled(page);
+  await expect(page.getByTestId('item-row').filter({hasText:name})).toBeVisible();
 }
 async function basic(page){
   await openApp(page);
@@ -66,8 +83,7 @@ test('remover participante preserva item compartilhado e remove apenas os pessoa
   await item(page,'Compartilhado','20');
   await item(page,'Pessoal','5','Bia');
   await page.getByRole('button',{name:'Gerenciar pessoas'}).click();
-  page.once('dialog',d=>d.accept());
-  await page.getByTestId('person-row').filter({hasText:'Bia'}).getByRole('button',{name:'Remover'}).click();
+  await acceptDialog(page,page.getByTestId('person-row').filter({hasText:'Bia'}).getByRole('button',{name:'Remover'}));
   await peopleDialog(page).getByRole('button',{name:'Fechar'}).click();
   await expect(page.getByTestId('itemsList')).toContainText('Compartilhado');
   await expect(page.getByTestId('item-row')).toHaveCount(1);
@@ -92,6 +108,7 @@ test('nomes com apóstrofos e HTML são texto; editar pessoa preserva foco e ví
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("D'Ávila");
   await page.getByTestId('person-edit').getByRole('button',{name:'Salvar'}).click();
+  await settled(page);
   await peopleDialog(page).getByRole('button',{name:'Fechar'}).click();
   await expect(page.getByTestId('notesList')).toContainText("D'Ávila");
   await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('10,00'));
@@ -102,8 +119,7 @@ test('validação idêntica na inclusão e edição, mudança de destino e ediç
   await nameField(page).fill('Compra');
   for(const invalid of ['abc','1e3','-10','']){
     await valueField(page).fill(invalid);
-    page.once('dialog',async d=>{expect(d.message()).toContain('valor válido');await d.accept()});
-    await page.getByRole('button',{name:'Salvar item'}).click();
+    await acceptDialog(page,page.getByRole('button',{name:'Salvar item'}),'valor válido');
     await expect(page.getByTestId('item-row')).toHaveCount(0);
   }
   await item(page,'Compra','12.90');
@@ -115,14 +131,14 @@ test('validação idêntica na inclusão e edição, mudança de destino e ediç
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('Carvão');
   await edit.getByRole('textbox',{name:'Valor'}).fill('abc');
-  page.once('dialog',async d=>{expect(d.message()).toContain('valor válido');await d.accept()});
-  await edit.getByRole('button',{name:'Salvar'}).click();
+  await acceptDialog(page,edit.getByRole('button',{name:'Salvar'}),'valor válido');
   await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('12,90'));
   await edit.getByRole('textbox',{name:'Valor'}).fill('15,50');
   await edit.getByRole('combobox',{name:'Destino'}).selectOption('pessoal');
   await expect(edit.getByRole('combobox',{name:'Dono'})).toBeEnabled();
   await edit.getByRole('combobox',{name:'Dono'}).selectOption('Bia');
   await edit.getByRole('button',{name:'Salvar'}).click();
+  await settled(page);
   await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('15,50'));
   await expect(page.getByTestId('sharedTotal')).toHaveText(brl('0,00'));
   await expect(page.getByTestId('item-row')).toContainText('Carvão');
@@ -139,17 +155,16 @@ test('editar nota sem perder foco, manter pagador escolhido, excluir e resetar',
   await expect(field).toBeFocused();
   await edit.getByRole('combobox',{name:'Pagador'}).selectOption('Bia');
   await edit.getByRole('button',{name:'Salvar'}).click();
+  await settled(page);
   await expect(page.getByTestId('note-row')).toContainText('Novo mercado');
   await expect(page.getByTestId('note-row')).toContainText('Bia');
   await page.getByRole('combobox',{name:'Quem pagou essa nota?'}).selectOption('Caio');
   await page.getByTestId('details').getByRole('button',{name:'Retrair'}).click();
   await expect(page.getByRole('combobox',{name:'Quem pagou essa nota?'})).toHaveValue('Caio');
-  page.once('dialog',d=>d.accept());
-  await page.getByTestId('note-row').getByRole('button',{name:'Remover'}).click();
+  await acceptDialog(page,page.getByTestId('note-row').getByRole('button',{name:'Remover'}));
   await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('0,00'));
   await expect(page.getByRole('button',{name:'Salvar item'})).toBeDisabled();
-  page.once('dialog',d=>d.accept());
-  await page.getByRole('button',{name:'Limpar tudo'}).click();
+  await acceptDialog(page,page.getByRole('button',{name:'Limpar tudo'}));
   await page.reload();
   await expect(page.getByRole('button',{name:'Adicionar nota'})).toBeDisabled();
 });
@@ -243,7 +258,7 @@ test('aba desatualizada: bloqueia sobrescrita e sinaliza conflito',async({page,c
   const second=await context.newPage();
   await second.goto('/');
   await people(second,['Bia']);
-  await people(page,['Caio']);
+  await people(page,['Caio'],{rejected:true});
   await expect(page.getByTestId('storageWarning')).toContainText('alteração atual não foi salva');
   const persisted=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),KEY);
   expect(persisted.people).toEqual(['Ana','Bia']);

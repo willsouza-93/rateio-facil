@@ -54,6 +54,7 @@ function saveState({reset=false}={}){
 }
 window.addEventListener('storage',e=>{
   if(e.key!==STORAGE_KEY&&e.key!==null)return;
+  if(mutationPending)return;
   try{
     const current=localStorage.getItem(STORAGE_KEY);
     if(current===storageBaseline)return;
@@ -132,10 +133,11 @@ function isInstalledMode(){return window.matchMedia('(display-mode: standalone)'
 function hasRealUsage(){const itemsCount=notes.reduce((sum,n)=>sum+n.items.length,0); return notes.length>=1&&itemsCount>=3}
 function shouldShowInstallBanner(){if(isInstalledMode()||installPrefs.neverShowAgain)return false; if(!(hasRealUsage()||readPreference(TUTORIAL_STORAGE_KEY)==='1'))return false; const hiddenByDays=installPrefs.bannerDismissedAt&&Date.now()-installPrefs.bannerDismissedAt<7*24*60*60*1000; const hiddenByAccess=installPrefs.bannerDismissedAccessCount&&installPrefs.accessCount-installPrefs.bannerDismissedAccessCount<10; return !(hiddenByDays||hiddenByAccess)}
 const dialogStack=[];
+let mutationPending=false;
 function syncModalBackground(){
   const active=dialogStack.at(-1)?.element;
   for(const element of [document.querySelector('.container'),els.updateBanner,els.tutorialCard,els.peopleModal,els.installModal]){
-    element.inert=Boolean(active&&element!==active);
+    element.inert=mutationPending||Boolean(active&&element!==active);
   }
 }
 function showDialog(element, initial, display='flex'){
@@ -222,12 +224,27 @@ function renderAll(persist=true){if(persist&&!saveState())renderPeopleList();ren
 function runMutation(action,...args){
   let locks;try{locks=navigator.locks}catch{return action(...args)}
   if(!locks?.request)return action(...args);
+  if(mutationPending)return;
+  // Keep a click's form values stable while waiting for the cross-tab lock.
+  // Otherwise a fast next click/keystroke can mutate a different draft.
+  const previous=document.activeElement;
+  mutationPending=true;
+  document.body.setAttribute('aria-busy','true');
+  syncModalBackground();
   let started=false;
-  return locks.request(STORAGE_KEY,()=>{
+  function unlockUI(){
+    mutationPending=false;
+    syncModalBackground();
+    if(previous?.isConnected&&!previous.closest('[inert]'))previous.focus();
+  }
+  function execute(){
     started=true;
-    return action(...args);
-  }).catch(error=>{
-    if(!started)return action(...args); // Locks unavailable or denied.
+    unlockUI();
+    try{return action(...args)}
+    finally{document.body.removeAttribute('aria-busy')}
+  }
+  return locks.request(STORAGE_KEY,execute).catch(error=>{
+    if(!started)return execute(); // Locks unavailable or denied.
     console.error('Falha na alteração do rateio.',error);
     storageWarning('Não foi possível concluir a alteração. Confira os dados.');
   });

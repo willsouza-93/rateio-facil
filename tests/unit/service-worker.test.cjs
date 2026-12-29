@@ -12,7 +12,7 @@ function harness() {
   runInNewContext(readFileSync(require.resolve('../../service-worker.js'),'utf8'),{
     self:{location:{origin:'https://rateio.test'},registration:{scope:'https://rateio.test/'},
       addEventListener:(name,handler)=>handlers[name]=handler,clients:{claim:async()=>{claimed=true}},skipWaiting:async()=>{skipped=true}},
-    caches:{open:async()=>cache,keys:async()=>['other-app','rateio-pwa-v9','rateio-pwa-v10'],delete:async key=>deleted.push(key)},
+    caches:{open:async()=>cache,keys:async()=>['other-app','rateio-pwa-v9','rateio-pwa-v11'],delete:async key=>deleted.push(key)},
     URL,Response,fetch:async()=>{throw Error('offline')}
   });
   const dispatch=(name,props={})=>{let promise;handlers[name]({...props,waitUntil:p=>promise=p,respondWith:p=>promise=p});return promise};
