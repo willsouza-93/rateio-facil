@@ -1,5 +1,12 @@
 # Changelog
 
+## Próxima versão
+- Cálculo de rateio e plano de pagamentos em centavos inteiros, com distribuição determinística do resto.
+- Validação uniforme de valores, remoção segura de participantes e correção de edição/foco e nomes especiais.
+- Proteção de persistência local, sincronização entre abas, acessibilidade e responsividade.
+- Service Worker v10 com cache isolado e fallback HTML apenas para navegação.
+- Suíte automatizada de unidade, E2E Playwright e fluxo QA no GitHub Actions.
+
 ## v1.2.0 - 2026-05-20
 - Adicionado tutorial guiado de primeiro acesso com destaque visual em 9 etapas.
 - Adicionado botão discreto **Ver tutorial** para reabrir o guia a qualquer momento.

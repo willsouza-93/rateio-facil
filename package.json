@@ -1,0 +1,14 @@
+{
+  "name": "rateio-facil",
+  "version": "1.2.0",
+  "private": true,
+  "scripts": {
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test tests/unit/*.test.cjs",
+    "test:e2e": "playwright test",
+    "serve": "node tests/serve.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
