@@ -267,13 +267,23 @@ test('aba desatualizada: bloqueia sobrescrita e sinaliza conflito',async({page,c
 });
 test('falha ao gravar: avisa que a sessão não foi persistida e mantém dados em memória',async({page})=>{
   await openApp(page);
+  // WebKit's native Storage proxy may bypass prototype overrides.
+  // Replace only this page's storage accessor with a fault-injection adapter.
   await page.evaluate(key=>{
-    const real=Storage.prototype.setItem;
-    Storage.prototype.setItem=function(k,v){
-      if(k===key)throw new DOMException('quota','QuotaExceededError');
-      return real.call(this,k,v);
+    const actual=window.localStorage;
+    const adapter={
+      getItem:k=>actual.getItem(k),
+      setItem:(k,v)=>{
+        if(k===key)throw new DOMException('quota','QuotaExceededError');
+        return actual.setItem(k,v);
+      }
     };
+    Object.defineProperty(window,'localStorage',{configurable:true,get:()=>adapter});
   },KEY);
+  expect(await page.evaluate(key=>{
+    try{localStorage.setItem(key,'probe');return 'unexpected success'}
+    catch(error){return error.name}
+  },KEY)).toBe('QuotaExceededError');
   await people(page,['Ana']);
   await expect(page.getByTestId('storageWarning')).toContainText('Não foi possível salvar');
   await note(page,'Mercado','Ana');
