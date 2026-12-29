@@ -266,10 +266,9 @@ test('aba desatualizada: bloqueia sobrescrita e sinaliza conflito',async({page,c
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).people,KEY)).toEqual(['Ana','Bia','Caio']);
 });
 test('falha ao gravar: avisa que a sessão não foi persistida e mantém dados em memória',async({page})=>{
-  await openApp(page);
   // WebKit's native Storage proxy may bypass prototype overrides.
   // Replace only this page's storage accessor with a fault-injection adapter.
-  await page.evaluate(key=>{
+  await page.addInitScript(key=>{
     const actual=window.localStorage;
     const adapter={
       getItem:k=>actual.getItem(k),
@@ -280,6 +279,7 @@ test('falha ao gravar: avisa que a sessão não foi persistida e mantém dados e
     };
     Object.defineProperty(window,'localStorage',{configurable:true,get:()=>adapter});
   },KEY);
+  await openApp(page);
   expect(await page.evaluate(key=>{
     try{localStorage.setItem(key,'probe');return 'unexpected success'}
     catch(error){return error.name}
@@ -290,4 +290,17 @@ test('falha ao gravar: avisa que a sessão não foi persistida e mantém dados e
   await item(page,'Compra','3,50');
   await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('3,50'));
   expect(await page.evaluate(key=>localStorage.getItem(key),KEY)).toBeNull();
+});
+
+test('PWA: primeira ativação não recarrega a página durante o uso',async({page})=>{
+  await page.addInitScript(()=>{
+    sessionStorage.setItem('qa_navigation_count',String(Number(sessionStorage.getItem('qa_navigation_count')||0)+1));
+  });
+  await openApp(page);
+  await page.evaluate(()=>navigator.serviceWorker.ready);
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await people(page,['Ana']);
+  await note(page,'Mercado','Ana');
+  await item(page,'Compra','1,00');
+  expect(await page.evaluate(()=>Number(sessionStorage.getItem('qa_navigation_count')))).toBe(1);
 });

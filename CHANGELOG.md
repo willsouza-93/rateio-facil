@@ -4,7 +4,7 @@
 - Cálculo de rateio e plano de pagamentos em centavos inteiros, com distribuição determinística do resto.
 - Validação uniforme de valores, remoção segura de participantes e correção de edição/foco e nomes especiais.
 - Proteção de persistência local, sincronização entre abas, acessibilidade e responsividade.
-- Service Worker v11 com cache isolado e fallback HTML apenas para navegação.
+- Service Worker v12 com cache isolado e fallback HTML apenas para navegação.
 - Suíte automatizada de unidade, E2E Playwright e fluxo QA no GitHub Actions.
 
 ## v1.2.0 - 2026-05-20

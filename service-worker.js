@@ -1,4 +1,4 @@
-const CACHE_NAME = "rateio-pwa-v11";
+const CACHE_NAME = "rateio-pwa-v12";
 const ASSETS = ["./", "./index.html", "./rateio-core.js", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", event => {

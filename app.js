@@ -219,7 +219,32 @@ function openTutorial(step=0){
   els.tutorialNextButton.focus();
 }
 function closeTutorial(markDone){tutorialRunning=false;els.tutorialOverlay.style.display='none';els.tutorialHighlight.style.display='none';hideDialog(els.tutorialCard);if(markDone)writePreference(TUTORIAL_STORAGE_KEY,'1')}
-function registerServiceWorkerUpdates(reg){if(!reg)return;const hadController=Boolean(navigator.serviceWorker.controller); if(reg.waiting){waitingWorker=reg.waiting;els.updateBanner.style.display='flex';} reg.addEventListener('updatefound',()=>{const nw=reg.installing; if(!nw)return; nw.addEventListener('statechange',()=>{if(nw.state==='installed'&&navigator.serviceWorker.controller){waitingWorker=nw;els.updateBanner.style.display='flex';}})}); navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshingForUpdate||(!hadController&&!waitingWorker))return; refreshingForUpdate=true; window.location.reload();});}
+function registerServiceWorkerUpdates(reg){
+  if(!reg)return;
+  if(reg.waiting){waitingWorker=reg.waiting;els.updateBanner.style.display='flex'}
+  reg.addEventListener('updatefound',()=>{
+    const nw=reg.installing;
+    if(!nw)return;
+    nw.addEventListener('statechange',()=>{
+      if(nw.state==='installed'&&navigator.serviceWorker.controller){
+        waitingWorker=nw;els.updateBanner.style.display='flex';
+      }
+    });
+  });
+}
+function observeServiceWorker(){
+  // Observe BEFORE registering. The first claim is not an update and must
+  // never reload a page just as a user begins entering their data.
+  let controller=navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    const next=navigator.serviceWorker.controller;
+    if(!next||next===controller)return;
+    const replacingExisting=Boolean(controller);
+    controller=next;
+    if(!replacingExisting||refreshingForUpdate)return;
+    refreshingForUpdate=true;window.location.reload();
+  });
+}
 function renderAll(persist=true){if(persist&&!saveState())renderPeopleList();renderNotesList();renderItemsList();renderSummary();renderDetails();buildPrintArea();syncInstallUI()}
 function runMutation(action,...args){
   let locks;try{locks=navigator.locks}catch{return action(...args)}
@@ -283,6 +308,6 @@ window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;syncInsta
 els.type.addEventListener('change',()=>{els.owner.disabled=els.type.value==='rateio'}); els.form.addEventListener('submit',e=>{e.preventDefault();runMutation(saveItem)}); [els.name,els.value,els.notes].forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(saveItem)}})); els.saveButton.addEventListener('click',()=>runMutation(saveItem));els.clearFormButton.addEventListener('click',clearForm);els.printButton.addEventListener('click',()=>{buildPrintArea();window.print()});els.resetButton.addEventListener('click',()=>runMutation(resetAll));els.addNoteButton.addEventListener('click',()=>runMutation(addNote));els.noteName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addNote)}});els.managePeopleButton.addEventListener('click',openPeopleModal);els.closePeopleModal.addEventListener('click',closePeopleModal);els.peopleModal.addEventListener('click',e=>{if(e.target===els.peopleModal)closePeopleModal()});els.addPersonButton.addEventListener('click',()=>runMutation(addPerson));els.newPersonName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addPerson)}});
 els.installButton.addEventListener('click',triggerInstallPrompt); els.closeInstallModal.addEventListener('click',closeInstallModal); els.installModal.addEventListener('click',e=>{if(e.target===els.installModal)closeInstallModal()});
 els.installBannerAction.addEventListener('click',triggerInstallPrompt); els.installBannerDismiss.addEventListener('click',()=>{if(els.installNeverShowAgain.checked)installPrefs.neverShowAgain=true; installPrefs.bannerDismissedAt=Date.now(); installPrefs.bannerDismissedAccessCount=installPrefs.accessCount; saveInstallPrefs(); syncInstallUI()});
-loadState();loadInstallPrefs();if('serviceWorker' in navigator){navigator.serviceWorker.register('./service-worker.js').then(registerServiceWorkerUpdates).catch(console.error)}renderAll(false);renderPeopleList();if(!readPreference(TUTORIAL_STORAGE_KEY)&&!isInstalledMode())openTutorial(0);els.tutorialButton.addEventListener('click',()=>openTutorial(0));els.tutorialBackButton.addEventListener('click',()=>{if(tutorialStepIndex>0){tutorialStepIndex--;scrollToTutorialStep();els.tutorialNextButton.focus()}});
+loadState();loadInstallPrefs();if('serviceWorker' in navigator){observeServiceWorker();navigator.serviceWorker.register('./service-worker.js').then(registerServiceWorkerUpdates).catch(console.error)}renderAll(false);renderPeopleList();if(!readPreference(TUTORIAL_STORAGE_KEY)&&!isInstalledMode())openTutorial(0);els.tutorialButton.addEventListener('click',()=>openTutorial(0));els.tutorialBackButton.addEventListener('click',()=>{if(tutorialStepIndex>0){tutorialStepIndex--;scrollToTutorialStep();els.tutorialNextButton.focus()}});
 els.tutorialNextButton.addEventListener('click',async()=>{const steps=getVisibleTutorialSteps(); const step=steps[tutorialStepIndex]; if(step?.selector==='#installButton'){await triggerInstallPrompt(); return} if(tutorialStepIndex<steps.length-1){tutorialStepIndex++;scrollToTutorialStep();(els.tutorialNextButton.disabled?els.tutorialFinishButton:els.tutorialNextButton).focus()}});
 els.tutorialFinishButton.addEventListener('click',()=>closeTutorial(true));window.addEventListener('resize',positionTutorial);window.addEventListener('scroll',positionTutorial,true);els.updateNowButton.addEventListener('click',()=>{if(waitingWorker){waitingWorker.postMessage({type:'SKIP_WAITING'});els.updateBanner.style.display='none';}});
