@@ -27,6 +27,16 @@ npm run test:e2e -- --project=chromium
 - **E2E (Playwright):** CRUD, arredondamento, relatório para impressão, persistência, conflito entre abas, erros de armazenamento, segurança de entradas, foco/teclado, responsividade e modo offline.
 - **CI:** GitHub Actions executa unidade e E2E nos projetos Chromium, Firefox, WebKit e Chromium mobile (emulação). Relatórios HTML, screenshots e traces de falhas ficam nos artefatos da execução. O teste offline é executado no Chromium desktop.
 
+### Organização da suíte
+
+- `tests/unit/`: testes por responsabilidade do núcleo (dinheiro, cálculo, regras de itens/participantes, estado, rascunhos e service worker).
+- `tests/e2e/`: specs por funcionalidade ou característica de qualidade; conflitos entre abas e preservação de rascunhos são cenários distintos.
+- `tests/fixtures/`: preparação de cenários. A fixture opt-in `seededPage` cria um rateio básico pela interface na página da própria execução; os testes de inicialização, falhas de armazenamento e outros casos que precisam controlar a navegação inicial preparam a página explicitamente.
+- `tests/helpers/`: operações de interface e asserções reutilizáveis, sem manter estado compartilhado entre testes.
+- `tests/serve.cjs`: servidor estático usado pela suíte E2E.
+
+Execute os níveis de teste independentemente com os comandos acima. Não há um comando agregado; a CI já executa unidade e E2E em jobs separados. Não há retries automáticos e o paralelismo utiliza dois workers por execução.
+
 Para diagnosticar localmente com um Chromium externo, a variável opcional `CHROMIUM_PATH` aponta para o executável; use somente os projetos Chromium nesse modo. O padrão da CI utiliza os navegadores instalados pelo Playwright.
 
 ## Regras de valores e persistência
