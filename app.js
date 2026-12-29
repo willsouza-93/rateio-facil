@@ -1,30 +1,113 @@
 let people=[], notes=[], activeNoteId=null, editingItem=null, editingNote=null, editingPerson=null, expandedNotes=new Set();
 const els={managePeopleButton:document.getElementById('managePeopleButton'),tutorialButton:document.getElementById('tutorialButton'),installButton:document.getElementById('installButton'),installHintBanner:document.getElementById('installHintBanner'),installNeverShowAgain:document.getElementById('installNeverShowAgain'),installBannerAction:document.getElementById('installBannerAction'),installBannerDismiss:document.getElementById('installBannerDismiss'),installModal:document.getElementById('installModal'),closeInstallModal:document.getElementById('closeInstallModal'),updateBanner:document.getElementById('updateBanner'),updateNowButton:document.getElementById('updateNowButton'),tutorialOverlay:document.getElementById('tutorialOverlay'),tutorialHighlight:document.getElementById('tutorialHighlight'),tutorialCard:document.getElementById('tutorialCard'),tutorialTitle:document.getElementById('tutorialTitle'),tutorialDescription:document.getElementById('tutorialDescription'),tutorialBackButton:document.getElementById('tutorialBackButton'),tutorialNextButton:document.getElementById('tutorialNextButton'),tutorialFinishButton:document.getElementById('tutorialFinishButton'),peopleModal:document.getElementById('peopleModal'),closePeopleModal:document.getElementById('closePeopleModal'),newPersonName:document.getElementById('newPersonName'),addPersonButton:document.getElementById('addPersonButton'),peopleList:document.getElementById('peopleList'),noPeopleAlertNotes:document.getElementById('noPeopleAlertNotes'),noteName:document.getElementById('noteName'),notePayer:document.getElementById('notePayer'),addNoteButton:document.getElementById('addNoteButton'),notesList:document.getElementById('notesList'),noNoteAlert:document.getElementById('noNoteAlert'),currentNoteBox:document.getElementById('currentNoteBox'),form:document.getElementById('itemForm'),name:document.getElementById('itemName'),value:document.getElementById('itemValue'),type:document.getElementById('itemType'),owner:document.getElementById('itemOwner'),notes:document.getElementById('itemNotes'),saveButton:document.getElementById('saveButton'),clearFormButton:document.getElementById('clearFormButton'),printButton:document.getElementById('printButton'),resetButton:document.getElementById('resetButton'),itemsList:document.getElementById('itemsList'),invoiceTotal:document.getElementById('invoiceTotal'),sharedTotal:document.getElementById('sharedTotal'),sharedShare:document.getElementById('sharedShare'),paymentPlan:document.getElementById('paymentPlan'),peopleSummary:document.getElementById('peopleSummary'),details:document.getElementById('details'),printArea:document.getElementById('printArea')};
 const STORAGE_KEY='rateio_facil_state_v1';
-const {money, itemCents, validateItem, getSummary: summarize, getPaymentPlan, removeParticipant, decodeState} = RateioCore;
+const {money, itemCents, validateItem, getSummary: summarize, getPaymentPlan, removeParticipant, decodeState, canRebaseDrafts} = RateioCore;
 const createId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
 function escapeHtml(text){return String(text??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;')}
 function getActiveNote(){return notes.find(n=>n.id===activeNoteId)||null}
 function flattenItems(){return notes.flatMap(note=>note.items.map(item=>({...item,noteId:note.id,noteName:note.name,payer:note.payer})))}
 
-let storageBaseline=null, storageBlocked=false, storageUnavailable=false;
-function storageWarning(message){
-  const banner=document.getElementById('storageWarning');
-  banner.textContent=message;
-  banner.hidden=!message;
+let storageBaseline=null, storageBlocked=false, storageUnavailable=false, mutationSnapshot=null, notePayerTouched=false;
+function storageWarning(message, offerDiscard=false){
+  for(const id of ['storageWarning','peopleStorageWarning']){
+    const banner=document.getElementById(id);
+    banner.textContent=message;banner.hidden=!message;
+  }
+  for(const id of ['discardRemoteDrafts','discardPeopleDrafts'])
+    document.getElementById(id).hidden=!offerDiscard;
 }
 function readPreference(key){try{return localStorage.getItem(key)}catch{return null}}
 function writePreference(key,value){try{localStorage.setItem(key,value)}catch{/* Preferences are optional. */}}
+function currentState(){return {people,notes,activeNoteId,expandedNotes:[...expandedNotes]}}
 function applyState(state){
   ({people,notes,activeNoteId}=state);
   expandedNotes=new Set(state.expandedNotes);
   editingItem=editingNote=editingPerson=null;
+}
+function captureDrafts(){
+  const item={noteId:activeNoteId,name:els.name.value,value:els.value.value,type:els.type.value,
+    owner:els.owner.value,notes:els.notes.value};
+  item.dirty=Boolean(item.name||item.value||item.notes||item.type==='pessoal');
+  const note={name:els.noteName.value,payer:els.notePayer.value,payerTouched:notePayerTouched};
+  note.dirty=Boolean(note.name||note.payerTouched);
+  return {item,note,newPersonName:els.newPersonName.value,
+    editingItem:editingItem&&{...editingItem},editingNote:editingNote&&{...editingNote},
+    editingPerson:editingPerson&&{...editingPerson}};
+}
+function hasDrafts(drafts){
+  return Boolean(drafts.item.dirty||drafts.note.dirty||drafts.newPersonName||
+    drafts.editingItem||drafts.editingNote||drafts.editingPerson);
+}
+function hasUnpersistedData(){
+  try{
+    const baseline=decodeState(storageBaseline);
+    return JSON.stringify([people,notes])!==JSON.stringify([baseline.people,baseline.notes]);
+  }catch{return Boolean(people.length||notes.length)}
+}
+function renderSyncedState(state,drafts=null){
+  applyState(state);
+  if(drafts){
+    if(drafts.item.dirty)activeNoteId=drafts.item.noteId;
+    editingItem=drafts.editingItem;editingNote=drafts.editingNote;editingPerson=drafts.editingPerson;
+  }
+  els.name.value=drafts?.item.name??'';els.value.value=drafts?.item.value??'';
+  els.type.value=drafts?.item.type??'rateio';els.notes.value=drafts?.item.notes??'';
+  els.noteName.value=drafts?.note.name??'';els.newPersonName.value=drafts?.newPersonName??'';
+  notePayerTouched=Boolean(drafts?.note.payerTouched);
+  renderAll(false);renderPeopleList();
+  els.notePayer.value=people.includes(drafts?.note.payer)?drafts.note.payer:people[0]??'';
+  els.owner.value=people.includes(drafts?.item.owner)?drafts.item.owner:people[0]??'';
 }
 function loadState(){
   try{storageBaseline=localStorage.getItem(STORAGE_KEY)}
   catch{storageUnavailable=true;storageWarning('Armazenamento indisponível. Os dados desta sessão não serão salvos.');return}
   try{applyState(decodeState(storageBaseline));storageBlocked=false}
   catch{storageBlocked=true;storageWarning('Dados salvos inválidos. Os dados originais foram preservados. Para começar de novo, use Limpar tudo após confirmar.');}
+}
+function deferSync(message='Há alterações em outra aba. Seus rascunhos foram preservados. Ao salvar, as alterações compatíveis serão sincronizadas.'){
+  storageWarning(message,true);
+}
+function discardIncomingDrafts(){
+  try{
+    const current=localStorage.getItem(STORAGE_KEY), next=decodeState(current);
+    if(!confirm('Descartar todos os rascunhos e alterações locais não salvas e carregar os dados da outra aba?'))return;
+    // Read again after confirmation, since an older tab may have written meanwhile.
+    const latest=localStorage.getItem(STORAGE_KEY);
+    const state=latest===current?next:decodeState(latest);
+    storageBaseline=latest;storageBlocked=false;
+    renderSyncedState(state);
+    storageWarning('Dados atualizados por outra aba. Rascunhos descartados após confirmação.');
+  }catch{
+    deferSync('Não foi possível carregar a atualização da outra aba. Os dados locais foram preservados.');
+  }
+}
+function prepareMutation(action){
+  if(storageUnavailable||action===discardIncomingDrafts)return true;
+  let current;
+  try{current=localStorage.getItem(STORAGE_KEY)}catch{return true}
+  if(current===storageBaseline)return true;
+
+  const drafts=captureDrafts(), dirty=hasDrafts(drafts);
+  let next;
+  try{next=decodeState(current)}catch{
+    deferSync('Dados da outra aba inválidos. A alteração atual não foi salva; os rascunhos foram preservados.');
+    return false;
+  }
+  // Never silently replace data that only exist in memory after a failed write.
+  if(hasUnpersistedData()||(dirty&&!canRebaseDrafts(currentState(),next,drafts))){
+    deferSync('Conflito com alterações de outra aba. A alteração atual não foi salva. Seus rascunhos foram preservados; cancele a edição conflitante ou descarte os rascunhos para atualizar.');
+    return false;
+  }
+  storageBaseline=current;storageBlocked=false;
+  renderSyncedState(next,drafts);
+  // Only submit a draft after safely rebasing it. A stale destructive or
+  // navigation click must be repeated against the fresh state.
+  if(dirty&&draftSaveActions.has(action)){
+    storageWarning('Dados atualizados por outra aba. Seus rascunhos foram preservados.');
+    return true;
+  }
+  storageWarning('Os dados mudaram em outra aba. A alteração atual não foi salva. Confira os dados antes de tentar novamente.');
+  return false;
 }
 function saveState({reset=false}={}){
   if(storageUnavailable)return true;
@@ -35,15 +118,14 @@ function saveState({reset=false}={}){
   try{
     const current=localStorage.getItem(STORAGE_KEY);
     if(current!==storageBaseline){
-      storageBaseline=current;
-      try{applyState(decodeState(current));storageBlocked=false;}
-      catch{storageBlocked=true;applyState(decodeState(null));}
-      clearForm();
-      storageWarning('Os dados mudaram em outra aba. A alteração atual não foi salva. Confira os dados antes de tentar novamente.');
+      // Optimistic fallback: the change may arrive after preflight (older
+      // tabs and browsers without Web Locks). Roll back the local mutation
+      // before rendering, retaining the exact draft for a later attempt.
+      if(mutationSnapshot)renderSyncedState(mutationSnapshot.state,mutationSnapshot.drafts);
+      deferSync('Os dados mudaram em outra aba. A alteração atual não foi salva. Seus rascunhos foram preservados; tente novamente.');
       return false;
     }
-    const state={people,notes,activeNoteId,expandedNotes:[...expandedNotes]};
-    const next=JSON.stringify(state);
+    const next=JSON.stringify(currentState());
     localStorage.setItem(STORAGE_KEY,next);
     storageBaseline=next;storageBlocked=false;storageWarning('');
     return true;
@@ -52,20 +134,25 @@ function saveState({reset=false}={}){
     return false;
   }
 }
-window.addEventListener('storage',e=>{
-  if(e.key!==STORAGE_KEY&&e.key!==null)return;
-  if(mutationPending)return;
+function syncFromStorage(){
+  if(storageUnavailable||mutationPending||mutationSnapshot)return;
   try{
     const current=localStorage.getItem(STORAGE_KEY);
     if(current===storageBaseline)return;
+    // Do not replace the DOM, current note, selected options or editing
+    // models while the user has a draft, even for remote UI-only changes.
+    const drafts=captureDrafts();
+    if(hasDrafts(drafts)||hasUnpersistedData()){deferSync();return}
     const next=decodeState(current);
     storageBaseline=current;storageBlocked=false;
-    applyState(next);clearForm();renderAll(false);renderPeopleList();
+    renderSyncedState(next,drafts);
     storageWarning('Dados atualizados por outra aba. Confira as informações antes de continuar.');
   }catch{
-    storageBlocked=true;
-    storageWarning('Não foi possível carregar a atualização da outra aba. Os dados originais foram preservados.');
+    deferSync('Não foi possível carregar a atualização da outra aba. Os dados originais foram preservados.');
   }
+}
+window.addEventListener('storage',e=>{
+  if(e.key===STORAGE_KEY||e.key===null)syncFromStorage();
 });
 function refreshPeopleSelects(){
   const options=people.map(p=>`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
@@ -79,7 +166,7 @@ function refreshPeopleSelects(){
 function setItemFormEnabled(enabled){[els.name,els.value,els.type,els.notes,els.saveButton,els.clearFormButton].forEach(f=>f.disabled=!enabled); if(!enabled){els.owner.disabled=true;els.form.classList.add('disabled');els.noNoteAlert.style.display='block';els.currentNoteBox.style.display='none'}else{els.owner.disabled=els.type.value==='rateio';els.form.classList.remove('disabled');els.noNoteAlert.style.display='none';els.currentNoteBox.style.display='block'}}
 function clearForm(){els.name.value='';els.value.value='';els.type.value='rateio';els.owner.value=people[0]||'';els.owner.disabled=true;els.notes.value='';if(notes.length>0)els.name.focus()}
 function addPerson(){const name=els.newPersonName.value.trim(); if(!name){els.newPersonName.focus();return} if(people.some(p=>p.toLowerCase()===name.toLowerCase())){alert('Essa pessoa já existe.');return} people.push(name); els.newPersonName.value=''; renderAll(); renderPeopleList()}
-function startEditPerson(name){editingPerson={original:name,name};renderPeopleList();els.peopleList.querySelector('[data-field=name]')?.focus()} function updatePersonEdit(value){editingPerson={...editingPerson,name:value}} function cancelEditPerson(){editingPerson=null;renderPeopleList()}
+function startEditPerson(name){editingPerson={original:name,name};renderPeopleList();els.peopleList.querySelector('[data-field=name]')?.focus()} function updatePersonEdit(value){editingPerson={...editingPerson,name:value}} function cancelEditPerson(){editingPerson=null;renderPeopleList();syncFromStorage()}
 function savePersonEdit(){if(!editingPerson)return; const newName=editingPerson.name.trim(); if(!newName)return; if(people.some(p=>p!==editingPerson.original&&p.toLowerCase()===newName.toLowerCase())){alert('Essa pessoa já existe.');return} const old=editingPerson.original; people=people.map(p=>p===old?newName:p); notes=notes.map(n=>({...n,payer:n.payer===old?newName:n.payer,items:n.items.map(i=>({...i,owner:i.owner===old?newName:i.owner}))})); editingPerson=null; editingNote=editingItem=null; renderAll(); renderPeopleList()}
 function removePerson(name){const used=notes.some(n=>n.payer===name||n.items.some(i=>i.type==='pessoal'&&i.owner===name)); if(used&&!confirm(`"${name}" já está em notas ou itens. Remover também apagará as notas/itens relacionados. Continuar?`))return; people=people.filter(p=>p!==name); notes=removeParticipant(notes,name);expandedNotes=new Set([...expandedNotes].filter(id=>notes.some(n=>n.id===id)));editingItem=editingNote=null; if(activeNoteId&&!notes.some(n=>n.id===activeNoteId))activeNoteId=notes[0]?.id||null; editingPerson=null; editingNote=editingItem=null; renderAll(); renderPeopleList()}
 function renderPeopleList(){if(people.length===0){els.peopleList.innerHTML='<div class="empty">Nenhuma pessoa cadastrada.</div>';return} els.peopleList.innerHTML=people.map(p=>`<div class="people-row" data-testid="person-row"><strong>${escapeHtml(p)}</strong><div><button class="secondary" data-action="startEditPerson" data-arg0="${escapeHtml(p)}">Editar</button> <button class="danger" data-action="removePerson" data-arg0="${escapeHtml(p)}">Remover</button></div>${editingPerson?.original===p?`<div class="people-edit" data-testid="person-edit"><input value="${escapeHtml(editingPerson.name)}" data-field="name" aria-label="Nome da pessoa"/><button class="success" data-action="savePersonEdit">Salvar</button><button class="secondary" data-action="cancelEditPerson">Cancelar</button></div>`:''}</div>`).join('')}
@@ -100,8 +187,8 @@ function saveItem(){
   if(!acceptItems(item,candidate)){els.value.focus();return}
   notes=candidate;expandedNotes.add(active.id);clearForm();renderAll();
 }
-function addNote(){if(people.length===0){alert('Adicione uma pessoa antes de criar uma nota.');return} const note={id:createId(),name:els.noteName.value.trim()||`Nota ${notes.length+1}`,payer:els.notePayer.value||people[0],items:[]}; notes.push(note); activeNoteId=note.id; expandedNotes.add(note.id); editingNote=null; els.noteName.value=''; clearForm(); renderAll()} function selectNote(id){if(!notes.some(n=>n.id===id))return;activeNoteId=id;clearForm();renderAll()} function startEditNote(id){const note=notes.find(n=>n.id===id);if(!note)return;editingNote={noteId:id,name:note.name,payer:note.payer};renderNotesList();els.notesList.querySelector('[data-field=name]')?.focus()} function updateNoteEditField(f,v){editingNote={...editingNote,[f]:v}} function cancelEditNote(){editingNote=null;renderNotesList()} function saveNoteEdit(){if(!editingNote||!people.includes(editingNote.payer))return;notes=notes.map(n=>n.id===editingNote.noteId?{...n,name:editingNote.name.trim()||n.name,payer:editingNote.payer}:n);editingNote=null;renderAll()} function removeNote(id){const note=notes.find(n=>n.id===id);if(!note)return;if(!confirm(note.items.length>0?`A nota "${note.name}" possui ${note.items.length} item(ns). Remover essa nota também removerá esses itens. Deseja continuar?`:`Deseja remover a nota "${note.name}"?`))return;notes=notes.filter(n=>n.id!==id);expandedNotes.delete(id);if(activeNoteId===id)activeNoteId=notes[0]?.id||null;editingNote=null;editingItem=null;clearForm();renderAll()}
-function removeItem(noteId,itemId){notes=notes.map(n=>n.id===noteId?{...n,items:n.items.filter(i=>i.id!==itemId)}:n); if(editingItem?.itemId===itemId)editingItem=null;renderAll()} function startEdit(noteId,itemId){const n=notes.find(n=>n.id===noteId), item=n?.items.find(i=>i.id===itemId); if(!item)return; editingItem={noteId,itemId,name:item.name,value:item.value,type:item.type,owner:item.owner||people[0]||'',notes:item.notes};renderItemsList();els.itemsList.querySelector('[data-field=name]')?.focus()} function cancelEdit(){editingItem=null;renderItemsList()} function updateEditField(f,v){editingItem={...editingItem,[f]:v}} function saveEdit(){
+function addNote(){if(people.length===0){alert('Adicione uma pessoa antes de criar uma nota.');return} const note={id:createId(),name:els.noteName.value.trim()||`Nota ${notes.length+1}`,payer:els.notePayer.value||people[0],items:[]}; notes.push(note); activeNoteId=note.id; expandedNotes.add(note.id); editingNote=null; els.noteName.value='';notePayerTouched=false; clearForm(); renderAll()} function selectNote(id){if(!notes.some(n=>n.id===id))return;activeNoteId=id;clearForm();renderAll()} function startEditNote(id){const note=notes.find(n=>n.id===id);if(!note)return;editingNote={noteId:id,name:note.name,payer:note.payer};renderNotesList();els.notesList.querySelector('[data-field=name]')?.focus()} function updateNoteEditField(f,v){editingNote={...editingNote,[f]:v}} function cancelEditNote(){editingNote=null;renderNotesList();syncFromStorage()} function saveNoteEdit(){if(!editingNote||!people.includes(editingNote.payer))return;notes=notes.map(n=>n.id===editingNote.noteId?{...n,name:editingNote.name.trim()||n.name,payer:editingNote.payer}:n);editingNote=null;renderAll()} function removeNote(id){const note=notes.find(n=>n.id===id);if(!note)return;if(!confirm(note.items.length>0?`A nota "${note.name}" possui ${note.items.length} item(ns). Remover essa nota também removerá esses itens. Deseja continuar?`:`Deseja remover a nota "${note.name}"?`))return;notes=notes.filter(n=>n.id!==id);expandedNotes.delete(id);if(activeNoteId===id)activeNoteId=notes[0]?.id||null;editingNote=null;editingItem=null;clearForm();renderAll()}
+function removeItem(noteId,itemId){notes=notes.map(n=>n.id===noteId?{...n,items:n.items.filter(i=>i.id!==itemId)}:n); if(editingItem?.itemId===itemId)editingItem=null;renderAll()} function startEdit(noteId,itemId){const n=notes.find(n=>n.id===noteId), item=n?.items.find(i=>i.id===itemId); if(!item)return; editingItem={noteId,itemId,name:item.name,value:item.value,type:item.type,owner:item.owner||people[0]||'',notes:item.notes};renderItemsList();els.itemsList.querySelector('[data-field=name]')?.focus()} function cancelEdit(){editingItem=null;renderItemsList();syncFromStorage()} function updateEditField(f,v){editingItem={...editingItem,[f]:v}} function saveEdit(){
   if(!editingItem)return;
   const item=itemFromForm(editingItem);
   const candidate=notes.map(n=>n.id!==editingItem.noteId?n:{...n,items:n.items.map(i=>i.id===editingItem.itemId?{...i,...item}:i)});
@@ -110,7 +197,7 @@ function removeItem(noteId,itemId){notes=notes.map(n=>n.id===noteId?{...n,items:
 }
 function resetAll(){
   if(!confirm(storageBlocked?'Os dados originais estão inválidos. Deseja descartá-los definitivamente?':'Deseja limpar todas as notas, pessoas e itens salvos?'))return;
-  applyState(decodeState(null));clearForm();saveState({reset:true});renderAll(false);renderPeopleList();
+  applyState(decodeState(null));clearForm();els.noteName.value='';els.newPersonName.value='';notePayerTouched=false;saveState({reset:true});renderAll(false);renderPeopleList();
 }
 function getSummary(){return summarize(notes,people)}
 function shareLabel(shares){
@@ -157,7 +244,7 @@ function hideDialog(element){
     (dialogStack.at(-1).element.querySelector('[role=dialog]')||dialogStack.at(-1).element).focus();
 }
 function openPeopleModal(){renderPeopleList();showDialog(els.peopleModal,els.newPersonName)}
-function closePeopleModal(){editingPerson=null;hideDialog(els.peopleModal)}
+function closePeopleModal(){editingPerson=null;hideDialog(els.peopleModal);syncFromStorage()}
 function openInstallModal(){showDialog(els.installModal,els.closeInstallModal)}
 function closeInstallModal(){hideDialog(els.installModal)}
 document.addEventListener('keydown',event=>{
@@ -246,12 +333,18 @@ function observeServiceWorker(){
   });
 }
 function renderAll(persist=true){if(persist&&!saveState())renderPeopleList();renderNotesList();renderItemsList();renderSummary();renderDetails();buildPrintArea();syncInstallUI()}
+const draftSaveActions=new Set([saveItem,addNote,addPerson,saveEdit,saveNoteEdit,savePersonEdit]);
+function executeMutation(action,args){
+  if(!prepareMutation(action))return;
+  mutationSnapshot={state:JSON.parse(JSON.stringify(currentState())),drafts:captureDrafts()};
+  try{return action(...args)}
+  finally{mutationSnapshot=null}
+}
 function runMutation(action,...args){
-  let locks;try{locks=navigator.locks}catch{return action(...args)}
-  if(!locks?.request)return action(...args);
+  let locks;try{locks=navigator.locks}catch{return executeMutation(action,args)}
+  if(!locks?.request)return executeMutation(action,args);
   if(mutationPending)return;
   // Keep a click's form values stable while waiting for the cross-tab lock.
-  // Otherwise a fast next click/keystroke can mutate a different draft.
   const previous=document.activeElement;
   mutationPending=true;
   document.body.setAttribute('aria-busy','true');
@@ -265,11 +358,11 @@ function runMutation(action,...args){
   function execute(){
     started=true;
     unlockUI();
-    try{return action(...args)}
+    try{return executeMutation(action,args)}
     finally{document.body.removeAttribute('aria-busy')}
   }
   return locks.request(STORAGE_KEY,execute).catch(error=>{
-    if(!started)return execute(); // Locks unavailable or denied.
+    if(!started)return execute();
     console.error('Falha na alteração do rateio.',error);
     storageWarning('Não foi possível concluir a alteração. Confira os dados.');
   });
@@ -303,9 +396,12 @@ bindList(els.itemsList,{startEdit,removeItem,saveEdit,cancelEdit},(field,value,t
   }
 });
 bindList(els.details,{toggleNoteDetails});
+for(const id of ['discardRemoteDrafts','discardPeopleDrafts'])
+  document.getElementById(id).addEventListener('click',()=>runMutation(discardIncomingDrafts));
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstallPrompt=e;syncInstallUI()});
 window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;syncInstallUI()});
-els.type.addEventListener('change',()=>{els.owner.disabled=els.type.value==='rateio'}); els.form.addEventListener('submit',e=>{e.preventDefault();runMutation(saveItem)}); [els.name,els.value,els.notes].forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(saveItem)}})); els.saveButton.addEventListener('click',()=>runMutation(saveItem));els.clearFormButton.addEventListener('click',clearForm);els.printButton.addEventListener('click',()=>{buildPrintArea();window.print()});els.resetButton.addEventListener('click',()=>runMutation(resetAll));els.addNoteButton.addEventListener('click',()=>runMutation(addNote));els.noteName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addNote)}});els.managePeopleButton.addEventListener('click',openPeopleModal);els.closePeopleModal.addEventListener('click',closePeopleModal);els.peopleModal.addEventListener('click',e=>{if(e.target===els.peopleModal)closePeopleModal()});els.addPersonButton.addEventListener('click',()=>runMutation(addPerson));els.newPersonName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addPerson)}});
+els.notePayer.addEventListener('change',()=>{notePayerTouched=true});
+els.type.addEventListener('change',()=>{els.owner.disabled=els.type.value==='rateio'}); els.form.addEventListener('submit',e=>{e.preventDefault();runMutation(saveItem)}); [els.name,els.value,els.notes].forEach(input=>input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(saveItem)}})); els.saveButton.addEventListener('click',()=>runMutation(saveItem));els.clearFormButton.addEventListener('click',()=>{clearForm();syncFromStorage()});els.printButton.addEventListener('click',()=>{buildPrintArea();window.print()});els.resetButton.addEventListener('click',()=>runMutation(resetAll));els.addNoteButton.addEventListener('click',()=>runMutation(addNote));els.noteName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addNote)}});els.managePeopleButton.addEventListener('click',openPeopleModal);els.closePeopleModal.addEventListener('click',closePeopleModal);els.peopleModal.addEventListener('click',e=>{if(e.target===els.peopleModal)closePeopleModal()});els.addPersonButton.addEventListener('click',()=>runMutation(addPerson));els.newPersonName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runMutation(addPerson)}});
 els.installButton.addEventListener('click',triggerInstallPrompt); els.closeInstallModal.addEventListener('click',closeInstallModal); els.installModal.addEventListener('click',e=>{if(e.target===els.installModal)closeInstallModal()});
 els.installBannerAction.addEventListener('click',triggerInstallPrompt); els.installBannerDismiss.addEventListener('click',()=>{if(els.installNeverShowAgain.checked)installPrefs.neverShowAgain=true; installPrefs.bannerDismissedAt=Date.now(); installPrefs.bannerDismissedAccessCount=installPrefs.accessCount; saveInstallPrefs(); syncInstallUI()});
 loadState();loadInstallPrefs();if('serviceWorker' in navigator){observeServiceWorker();navigator.serviceWorker.register('./service-worker.js').then(registerServiceWorkerUpdates).catch(console.error)}renderAll(false);renderPeopleList();if(!readPreference(TUTORIAL_STORAGE_KEY)&&!isInstalledMode())openTutorial(0);els.tutorialButton.addEventListener('click',()=>openTutorial(0));els.tutorialBackButton.addEventListener('click',()=>{if(tutorialStepIndex>0){tutorialStepIndex--;scrollToTutorialStep();els.tutorialNextButton.focus()}});
