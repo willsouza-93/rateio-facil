@@ -29,11 +29,12 @@ npm run test:e2e -- --project=chromium
 
 ### Organização da suíte
 
-- `tests/unit/`: testes por responsabilidade do núcleo (dinheiro, cálculo, regras de itens/participantes, estado, rascunhos e service worker).
-- `tests/e2e/`: specs por funcionalidade ou característica de qualidade; conflitos entre abas e preservação de rascunhos são cenários distintos.
-- `tests/fixtures/`: preparação de cenários. A fixture opt-in `seededPage` cria um rateio básico pela interface na página da própria execução; os testes de inicialização, falhas de armazenamento e outros casos que precisam controlar a navegação inicial preparam a página explicitamente.
-- `tests/helpers/`: operações de interface e asserções reutilizáveis, sem manter estado compartilhado entre testes.
-- `tests/serve.cjs`: servidor estático usado pela suíte E2E.
+- `tests/unit/` e `tests/e2e/`: cenários e asserções por responsabilidade.
+- `tests/pages/`: Page Object Model do Rateio Fácil, composto por componentes de pessoas, notas, itens e resumo. Locators e ações de interface permanecem nesses módulos; asserções de negócio ficam nos specs.
+- `tests/fixtures/unit/`: builders, entradas, resultados esperados e cenários determinísticos dos unitários.
+- `tests/fixtures/e2e/`: fixtures Playwright e dados de cada contexto em `data/`. `rateio` fornece a página sem navegar; `seededRateio` prepara um rateio básico na página da própria execução. Cenários que controlam a navegação inicial, como falha de armazenamento ou offline, usam setup explícito.
+- `tests/helpers/`: utilitários puros reutilizáveis.
+- `tests/support/`: servidor estático, interações técnicas, acesso e fault injection de armazenamento, PWA e harness do service worker.
 
 Execute os níveis de teste independentemente com os comandos acima. Não há um comando agregado; a CI já executa unidade e E2E em jobs separados. Não há retries automáticos e o paralelismo utiliza dois workers por execução.
 

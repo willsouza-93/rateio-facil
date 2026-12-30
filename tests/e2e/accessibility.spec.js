@@ -1,22 +1,21 @@
-const { test, expect, openApp } = require('../fixtures/rateio.fixture');
-const { peopleDialog } = require('../helpers/rateio-ui');
+const { test, expect } = require('../fixtures/e2e/rateio.fixture');
 
-test('acessibilidade: diálogo nomeado, foco inicial, Tab, Escape e retorno de foco', async ({ page }) => {
-  await openApp(page);
-  const button = page.getByRole('button', { name: 'Gerenciar pessoas' });
-  await button.click();
-  const field = peopleDialog(page).getByRole('textbox', { name: 'Nome da pessoa' });
-  await expect(field).toBeFocused();
-  await peopleDialog(page).getByRole('button', { name: 'Adicionar pessoa' }).focus();
+test('acessibilidade: diálogo nomeado, foco inicial, Tab, Escape e retorno de foco', async ({ rateio, page }) => {
+  await rateio.open();
+  await rateio.people.open();
+  await expect(rateio.people.name).toBeFocused();
+
+  await rateio.people.addButton.focus();
   await page.keyboard.press('Tab');
-  await expect(peopleDialog(page).getByRole('button', { name: 'Fechar' })).toBeFocused();
+  await expect(rateio.people.closeButton).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(peopleDialog(page).getByRole('button', { name: 'Adicionar pessoa' })).toBeFocused();
+  await expect(rateio.people.addButton).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(peopleDialog(page)).toBeHidden();
-  await expect(button).toBeFocused();
-  await page.getByRole('button', { name: 'Ver tutorial' }).click();
-  await expect(page.getByRole('dialog', { name: 'Gerenciar pessoas' })).toBeVisible();
+  await expect(rateio.people.dialog).toBeHidden();
+  await expect(rateio.people.openButton).toBeFocused();
+
+  await rateio.openTutorial();
+  await expect(rateio.people.dialog).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Ver tutorial' })).toBeFocused();
+  await expect(rateio.tutorialButton).toBeFocused();
 });

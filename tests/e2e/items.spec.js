@@ -1,34 +1,35 @@
-const { test, expect } = require('../fixtures/rateio.fixture');
-const { addItem, itemNameField, itemValueField } = require('../helpers/rateio-ui');
-const { waitForSettled, acceptDialog } = require('../helpers/interactions');
+const { test, expect } = require('../fixtures/e2e/rateio.fixture');
+const { itemValidation: scenario } = require('../fixtures/e2e/data/expenses.data');
 const { brl } = require('../helpers/currency');
 
-test('validação idêntica na inclusão e edição, mudança de destino e edição sem perder foco', async ({ seededPage: page }) => {
-  await itemNameField(page).fill('Compra');
-  for (const invalid of ['abc', '1e3', '-10', '']) {
-    await itemValueField(page).fill(invalid);
-    await acceptDialog(page, page.getByRole('button', { name: 'Salvar item' }), 'valor válido');
-    await expect(page.getByTestId('item-row')).toHaveCount(0);
+test('validação idêntica na inclusão e edição, mudança de destino e edição sem perder foco', async ({ seededRateio: rateio }) => {
+  await rateio.items.name.fill(scenario.item.name);
+  for (const invalid of scenario.invalidValues) {
+    await rateio.items.value.fill(invalid);
+    expect(await rateio.items.acceptValidationDialog()).toContain(scenario.expected.invalidMessage);
+    await expect(rateio.items.rows).toHaveCount(0);
   }
-  await addItem(page, 'Compra', '12.90');
-  await page.getByTestId('item-row').getByRole('button', { name: 'Editar' }).click();
-  const edit = page.getByTestId('item-edit');
-  const field = edit.getByRole('textbox', { name: 'Nome' });
-  await field.fill('');
-  await field.pressSequentially('Carvão');
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue('Carvão');
-  await edit.getByRole('textbox', { name: 'Valor' }).fill('abc');
-  await acceptDialog(page, edit.getByRole('button', { name: 'Salvar' }), 'valor válido');
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('12,90'));
-  await edit.getByRole('textbox', { name: 'Valor' }).fill('15,50');
-  await edit.getByRole('combobox', { name: 'Destino' }).selectOption('pessoal');
-  await expect(edit.getByRole('combobox', { name: 'Dono' })).toBeEnabled();
-  await edit.getByRole('combobox', { name: 'Dono' }).selectOption('Bia');
-  await edit.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('15,50'));
-  await expect(page.getByTestId('sharedTotal')).toHaveText(brl('0,00'));
-  await expect(page.getByTestId('item-row')).toContainText('Carvão');
-  await expect(page.getByTestId('item-row')).toContainText('Bia');
+
+  await rateio.items.add(scenario.item);
+  await rateio.items.startEdit();
+  const edit = rateio.items.edit;
+  await edit.name.fill('');
+  await edit.name.pressSequentially(scenario.updated.name);
+  await expect(edit.name).toBeFocused();
+  await expect(edit.name).toHaveValue(scenario.updated.name);
+
+  await edit.value.fill(scenario.invalidEdit);
+  expect(await rateio.items.acceptValidationDialog({ editing: true })).toContain(scenario.expected.invalidMessage);
+  await expect(rateio.summary.total).toHaveText(brl(scenario.expected.beforeEdit));
+
+  await edit.value.fill(scenario.updated.value);
+  await edit.destination.selectOption(scenario.updated.destination);
+  await expect(edit.owner).toBeEnabled();
+  await edit.owner.selectOption(scenario.updated.owner);
+  await rateio.items.saveEdit();
+
+  await expect(rateio.summary.total).toHaveText(brl(scenario.expected.total));
+  await expect(rateio.summary.sharedTotal).toHaveText(brl(scenario.expected.sharedTotal));
+  await expect(rateio.items.rows).toContainText(scenario.updated.name);
+  await expect(rateio.items.rows).toContainText(scenario.updated.owner);
 });

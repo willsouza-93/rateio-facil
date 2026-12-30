@@ -1,176 +1,173 @@
-const { test, expect } = require('../fixtures/rateio.fixture');
-const { STORAGE_KEY } = require('../fixtures/storage-keys');
-const { addPeople, addNote, addItem, itemNameField, itemValueField, peopleDialog } = require('../helpers/rateio-ui');
-const { waitForSettled, acceptDialog } = require('../helpers/interactions');
+const { test, expect } = require('../fixtures/e2e/rateio.fixture');
+const { basicRateio } = require('../fixtures/e2e/data/expenses.data');
+const {
+  warnings, newItem, newNoteAndPerson, existingItem, existingNote,
+  existingPerson, itemConflict, removedNote
+} = require('../fixtures/e2e/data/drafts.data');
+const { readState } = require('../support/storage');
 const { brl } = require('../helpers/currency');
 
-test('rascunho de item novo sobrevive à atualização de outra aba e mantém a nota original', async ({ seededPage: page, context }) => {
-  await addItem(page, 'Existente', '10');
-  await addNote(page, 'Padaria', 'Bia');
-  await page.getByTestId('note-row').filter({ hasText: 'Mercado' }).getByRole('button', { name: 'Selecionar' }).click();
-  await waitForSettled(page);
-  const second = await context.newPage();
-  await second.goto('/');
-  await itemNameField(page).fill('Rascunho novo');
-  await itemValueField(page).fill('7,25');
-  await page.getByRole('combobox', { name: 'Destino', exact: true }).selectOption('pessoal');
-  await page.getByRole('combobox', { name: 'Dono do item' }).selectOption('Caio');
-  await page.getByRole('textbox', { name: 'Observação' }).fill('Ainda digitando');
-  await second.getByTestId('details').getByRole('button', { name: 'Retrair' }).click();
-  await waitForSettled(second);
-  await expect(page.getByTestId('storageWarning')).toContainText('outra aba');
-  await expect(itemNameField(page)).toHaveValue('Rascunho novo');
-  await expect(itemValueField(page)).toHaveValue('7,25');
-  await expect(page.getByRole('textbox', { name: 'Observação' })).toBeFocused();
-  await second.getByTestId('note-row').filter({ hasText: 'Padaria' }).getByRole('button', { name: 'Selecionar' }).click();
-  await waitForSettled(second);
-  await addItem(second, 'Remoto', '4');
-  await expect(page.getByRole('combobox', { name: 'Dono do item' })).toHaveValue('Caio');
-  await expect(page.getByRole('textbox', { name: 'Observação' })).toHaveValue('Ainda digitando');
-  await page.getByRole('button', { name: 'Salvar item' }).click();
-  await waitForSettled(page);
-  const saved = page.getByTestId('item-row').filter({ hasText: 'Rascunho novo' });
-  await expect(saved).toContainText('Mercado');
-  await expect(saved).toContainText('Caio');
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('21,25'));
-  await expect(second.getByTestId('item-row').filter({ hasText: 'Rascunho novo' })).toBeVisible();
+test('rascunho de item novo sobrevive à atualização de outra aba e mantém a nota original', async ({ seededRateio: rateio }) => {
+  await rateio.items.add(newItem.existing);
+  await rateio.notes.add(newItem.secondNote);
+  await rateio.notes.select(basicRateio.note.name);
+  const second = await rateio.newTab();
+
+  await rateio.items.name.fill(newItem.draft.name);
+  await rateio.items.value.fill(newItem.draft.value);
+  await rateio.items.destination.selectOption(newItem.draft.destination);
+  await rateio.items.owner.selectOption(newItem.draft.owner);
+  await rateio.items.observation.fill(newItem.draft.observation);
+
+  await second.notes.collapseDetails();
+  await expect(rateio.storageWarning).toContainText(warnings.remoteChange);
+  await expect(rateio.items.name).toHaveValue(newItem.draft.name);
+  await expect(rateio.items.value).toHaveValue(newItem.draft.value);
+  await expect(rateio.items.observation).toBeFocused();
+
+  await second.notes.select(newItem.secondNote.name);
+  await second.items.add(newItem.remoteItem);
+  await expect(rateio.items.owner).toHaveValue(newItem.draft.owner);
+  await expect(rateio.items.observation).toHaveValue(newItem.draft.observation);
+  await rateio.items.submit();
+
+  const saved = rateio.items.row(newItem.draft.name);
+  await expect(saved).toContainText(basicRateio.note.name);
+  await expect(saved).toContainText(newItem.draft.owner);
+  await expect(rateio.summary.total).toHaveText(brl(newItem.expected.total));
+  await expect(second.items.row(newItem.draft.name)).toBeVisible();
 });
 
-test('rascunhos de nota e participante novos sobrevivem à sincronização', async ({ seededPage: page, context }) => {
-  const second = await context.newPage();
-  await second.goto('/');
-  await page.getByRole('textbox', { name: 'Nome da nota' }).fill('Farmácia pendente');
-  await page.getByRole('combobox', { name: 'Quem pagou essa nota?' }).selectOption('Caio');
-  await page.getByRole('button', { name: 'Gerenciar pessoas' }).click();
-  const field = peopleDialog(page).getByRole('textbox', { name: 'Nome da pessoa' });
-  await field.fill('Dora pendente');
-  await addPeople(second, ['Eva']);
-  await expect(peopleDialog(page).getByRole('alert')).toContainText('rascunhos foram preservados');
-  await expect(field).toHaveValue('Dora pendente');
-  await peopleDialog(page).getByRole('button', { name: 'Adicionar pessoa' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('person-row').filter({ hasText: 'Eva' })).toBeVisible();
-  await expect(page.getByTestId('person-row').filter({ hasText: 'Dora pendente' })).toBeVisible();
-  await peopleDialog(page).getByRole('button', { name: 'Fechar' }).click();
-  await expect(page.getByRole('textbox', { name: 'Nome da nota' })).toHaveValue('Farmácia pendente');
-  await expect(page.getByRole('combobox', { name: 'Quem pagou essa nota?' })).toHaveValue('Caio');
-  await page.getByRole('button', { name: 'Adicionar nota' }).click();
-  await waitForSettled(page);
-  await expect(second.getByTestId('note-row').filter({ hasText: 'Farmácia pendente' })).toContainText('Caio');
+test('rascunhos de nota e participante novos sobrevivem à sincronização', async ({ seededRateio: rateio }) => {
+  const second = await rateio.newTab();
+  await rateio.notes.name.fill(newNoteAndPerson.draftNote.name);
+  await rateio.notes.payer.selectOption(newNoteAndPerson.draftNote.payer);
+  await rateio.people.open();
+  await rateio.people.name.fill(newNoteAndPerson.draftPerson);
+
+  await second.people.addMany(newNoteAndPerson.remotePeople);
+  await expect(rateio.people.alert).toContainText(warnings.draftPreserved);
+  await expect(rateio.people.name).toHaveValue(newNoteAndPerson.draftPerson);
+  await rateio.people.submit();
+  await expect(rateio.people.row(newNoteAndPerson.remotePeople[0])).toBeVisible();
+  await expect(rateio.people.row(newNoteAndPerson.draftPerson)).toBeVisible();
+  await rateio.people.close();
+
+  await expect(rateio.notes.name).toHaveValue(newNoteAndPerson.draftNote.name);
+  await expect(rateio.notes.payer).toHaveValue(newNoteAndPerson.draftNote.payer);
+  await rateio.notes.submit();
+  await expect(second.notes.row(newNoteAndPerson.draftNote.name)).toContainText(newNoteAndPerson.draftNote.payer);
 });
 
-test('edição de item existente preserva campos e alterações remotas independentes', async ({ seededPage: page, context }) => {
-  await addItem(page, 'Compra', '10');
-  const second = await context.newPage();
-  await second.goto('/');
-  await page.getByTestId('item-row').getByRole('button', { name: 'Editar' }).click();
-  const edit = page.getByTestId('item-edit');
-  await edit.getByRole('textbox', { name: 'Nome' }).fill('Compra revisada');
-  await edit.getByRole('textbox', { name: 'Valor' }).fill('12,50');
-  await edit.getByRole('combobox', { name: 'Destino' }).selectOption('pessoal');
-  await edit.getByRole('combobox', { name: 'Dono' }).selectOption('Bia');
-  await edit.getByRole('textbox', { name: 'Observação' }).fill('Observação pendente');
-  await addItem(second, 'Item remoto', '3');
-  await expect(page.getByTestId('storageWarning')).toContainText('rascunhos foram preservados');
-  await expect(edit.getByRole('textbox', { name: 'Nome' })).toHaveValue('Compra revisada');
-  await expect(edit.getByRole('textbox', { name: 'Valor' })).toHaveValue('12,50');
-  await expect(edit.getByRole('combobox', { name: 'Dono' })).toHaveValue('Bia');
-  await expect(edit.getByRole('textbox', { name: 'Observação' })).toHaveValue('Observação pendente');
-  await expect(edit.getByRole('textbox', { name: 'Observação' })).toBeFocused();
-  await edit.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('15,50'));
-  await expect(page.getByTestId('item-row').filter({ hasText: 'Compra revisada' })).toContainText('Bia');
-  await expect(second.getByTestId('item-row').filter({ hasText: 'Compra revisada' })).toBeVisible();
+test('edição de item existente preserva campos e alterações remotas independentes', async ({ seededRateio: rateio }) => {
+  await rateio.items.add(existingItem.item);
+  const second = await rateio.newTab();
+
+  await rateio.items.startEdit();
+  const edit = rateio.items.edit;
+  await edit.name.fill(existingItem.edit.name);
+  await edit.value.fill(existingItem.edit.value);
+  await edit.destination.selectOption(existingItem.edit.destination);
+  await edit.owner.selectOption(existingItem.edit.owner);
+  await edit.observation.fill(existingItem.edit.observation);
+
+  await second.items.add(existingItem.remoteItem);
+  await expect(rateio.storageWarning).toContainText(warnings.draftPreserved);
+  await expect(edit.name).toHaveValue(existingItem.edit.name);
+  await expect(edit.value).toHaveValue(existingItem.edit.value);
+  await expect(edit.owner).toHaveValue(existingItem.edit.owner);
+  await expect(edit.observation).toHaveValue(existingItem.edit.observation);
+  await expect(edit.observation).toBeFocused();
+  await rateio.items.saveEdit();
+
+  await expect(rateio.summary.total).toHaveText(brl(existingItem.expected.total));
+  await expect(rateio.items.row(existingItem.edit.name)).toContainText(existingItem.edit.owner);
+  await expect(second.items.row(existingItem.edit.name)).toBeVisible();
 });
 
-test('edição de nota preserva nome e pagador enquanto outra aba adiciona item', async ({ seededPage: page, context }) => {
-  const second = await context.newPage();
-  await second.goto('/');
-  await page.getByTestId('note-row').getByRole('button', { name: 'Editar' }).click();
-  const edit = page.getByTestId('note-edit');
-  await edit.getByRole('textbox', { name: 'Nome da nota' }).fill('Mercado atualizado');
-  await edit.getByRole('combobox', { name: 'Pagador' }).selectOption('Bia');
-  await addItem(second, 'Item remoto', '3');
-  await expect(page.getByTestId('storageWarning')).toContainText('rascunhos foram preservados');
-  await expect(edit.getByRole('textbox', { name: 'Nome da nota' })).toHaveValue('Mercado atualizado');
-  await expect(edit.getByRole('combobox', { name: 'Pagador' })).toHaveValue('Bia');
-  await edit.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('note-row')).toContainText('Mercado atualizado');
-  await expect(page.getByTestId('note-row')).toContainText('Bia');
-  await expect(second.getByTestId('item-row')).toContainText('Mercado atualizado');
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('3,00'));
+test('edição de nota preserva nome e pagador enquanto outra aba adiciona item', async ({ seededRateio: rateio }) => {
+  const second = await rateio.newTab();
+  await rateio.notes.startEdit();
+  const edit = rateio.notes.edit;
+  await edit.name.fill(existingNote.edit.name);
+  await edit.payer.selectOption(existingNote.edit.payer);
+
+  await second.items.add(existingNote.remoteItem);
+  await expect(rateio.storageWarning).toContainText(warnings.draftPreserved);
+  await expect(edit.name).toHaveValue(existingNote.edit.name);
+  await expect(edit.payer).toHaveValue(existingNote.edit.payer);
+  await rateio.notes.saveEdit();
+
+  await expect(rateio.notes.rows).toContainText(existingNote.edit.name);
+  await expect(rateio.notes.rows).toContainText(existingNote.edit.payer);
+  await expect(second.items.rows).toContainText(existingNote.edit.name);
+  await expect(rateio.summary.total).toHaveText(brl(existingNote.expected.total));
 });
 
-test('edição de participante sobrevive à sincronização e mantém vínculos novos', async ({ seededPage: page, context }) => {
-  const second = await context.newPage();
-  await second.goto('/');
-  await page.getByRole('button', { name: 'Gerenciar pessoas' }).click();
-  await page.getByTestId('person-row').filter({ hasText: 'Ana' }).getByRole('button', { name: 'Editar' }).click();
-  const edit = page.getByTestId('person-edit');
-  await edit.getByRole('textbox', { name: 'Nome da pessoa' }).fill('Ana Maria');
-  await addItem(second, 'Item remoto', '4', 'Ana');
-  await expect(peopleDialog(page).getByRole('alert')).toContainText('rascunhos foram preservados');
-  await expect(edit.getByRole('textbox', { name: 'Nome da pessoa' })).toHaveValue('Ana Maria');
-  await edit.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await peopleDialog(page).getByRole('button', { name: 'Fechar' }).click();
-  await expect(page.getByTestId('note-row')).toContainText('Ana Maria');
-  await expect(page.getByTestId('item-row')).toContainText('Ana Maria');
-  await expect(second.getByTestId('person-summary').filter({ hasText: 'Ana Maria' })).toBeVisible();
+test('edição de participante sobrevive à sincronização e mantém vínculos novos', async ({ seededRateio: rateio }) => {
+  const second = await rateio.newTab();
+  await rateio.people.open();
+  await rateio.people.startEdit(existingPerson.originalName);
+  const edit = rateio.people.edit;
+  await edit.name.fill(existingPerson.updatedName);
+
+  await second.items.add(existingPerson.remoteItem);
+  await expect(rateio.people.alert).toContainText(warnings.draftPreserved);
+  await expect(edit.name).toHaveValue(existingPerson.updatedName);
+  await rateio.people.saveEdit();
+  await rateio.people.close();
+
+  await expect(rateio.notes.rows).toContainText(existingPerson.updatedName);
+  await expect(rateio.items.rows).toContainText(existingPerson.updatedName);
+  await expect(second.summary.person(existingPerson.updatedName)).toBeVisible();
 });
 
-test('conflito na edição do mesmo item: bloqueia sobrescrita e só descarta após confirmação', async ({ seededPage: page, context }) => {
-  await addItem(page, 'Compra', '10');
-  const second = await context.newPage();
-  await second.goto('/');
-  await page.getByTestId('item-row').getByRole('button', { name: 'Editar' }).click();
-  const local = page.getByTestId('item-edit');
-  await local.getByRole('textbox', { name: 'Nome' }).fill('Meu rascunho');
-  await local.getByRole('textbox', { name: 'Valor' }).fill('15');
-  await second.getByTestId('item-row').getByRole('button', { name: 'Editar' }).click();
-  const remote = second.getByTestId('item-edit');
-  await remote.getByRole('textbox', { name: 'Valor' }).fill('20');
-  await remote.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(second);
-  await expect(page.getByTestId('storageWarning')).toContainText('outra aba');
-  await local.getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('storageWarning')).toContainText('Conflito');
-  await expect(local.getByRole('textbox', { name: 'Nome' })).toHaveValue('Meu rascunho');
-  await expect(local.getByRole('textbox', { name: 'Valor' })).toHaveValue('15');
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].items[0].value, STORAGE_KEY)).toBe('20');
-  const discard = page.getByRole('button', { name: 'Descartar rascunhos e atualizar' });
-  const dismissed = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
-  await Promise.all([dismissed, discard.click()]);
-  await waitForSettled(page);
-  await expect(local.getByRole('textbox', { name: 'Nome' })).toHaveValue('Meu rascunho');
-  await acceptDialog(page, discard, 'Descartar todos os rascunhos');
-  await expect(local).toBeHidden();
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('20,00'));
-  await expect(page.getByTestId('item-row')).toContainText('Compra');
+test('conflito na edição do mesmo item: bloqueia sobrescrita e só descarta após confirmação', async ({ seededRateio: rateio, page }) => {
+  await rateio.items.add(itemConflict.item);
+  const second = await rateio.newTab();
+
+  await rateio.items.startEdit();
+  const local = rateio.items.edit;
+  await local.name.fill(itemConflict.local.name);
+  await local.value.fill(itemConflict.local.value);
+  await second.items.startEdit();
+  await second.items.edit.value.fill(itemConflict.remote.value);
+  await second.items.saveEdit();
+
+  await expect(rateio.storageWarning).toContainText(warnings.remoteChange);
+  await rateio.items.saveEdit();
+  await expect(rateio.storageWarning).toContainText(warnings.conflict);
+  await expect(local.name).toHaveValue(itemConflict.local.name);
+  await expect(local.value).toHaveValue(itemConflict.local.value);
+  expect((await readState(page)).notes[0].items[0].value).toBe(itemConflict.remote.value);
+
+  await rateio.discardDrafts('dismiss');
+  await expect(local.name).toHaveValue(itemConflict.local.name);
+  expect(await rateio.discardDrafts()).toContain(warnings.discard);
+  await expect(local.root).toBeHidden();
+  await expect(rateio.summary.total).toHaveText(brl(itemConflict.expected.total));
+  await expect(rateio.items.rows).toContainText(itemConflict.item.name);
 });
 
-test('nota removida por outra aba não redireciona silenciosamente um item novo', async ({ seededPage: page, context }) => {
-  await addNote(page, 'Padaria', 'Bia');
-  await page.getByTestId('note-row').filter({ hasText: 'Mercado' }).getByRole('button', { name: 'Selecionar' }).click();
-  await waitForSettled(page);
-  const second = await context.newPage();
-  await second.goto('/');
-  await itemNameField(page).fill('Não redirecionar');
-  await itemValueField(page).fill('8');
-  await acceptDialog(second, second.getByTestId('note-row').filter({ hasText: 'Mercado' }).getByRole('button', { name: 'Remover' }));
-  await expect(page.getByTestId('storageWarning')).toContainText('outra aba');
-  await page.getByRole('button', { name: 'Salvar item' }).click();
-  await waitForSettled(page);
-  await expect(page.getByTestId('storageWarning')).toContainText('Conflito');
-  await expect(itemNameField(page)).toHaveValue('Não redirecionar');
-  await expect(itemValueField(page)).toHaveValue('8');
-  const remote = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
-  expect(remote.notes.map(n => ({ name: n.name, items: n.items.length }))).toEqual([{ name: 'Padaria', items: 0 }]);
-  await page.getByRole('button', { name: 'Limpar formulário' }).click();
-  await expect(itemNameField(page)).toHaveValue('');
-  await expect(page.getByTestId('note-row')).toHaveCount(1);
-  await expect(page.getByTestId('note-row')).toContainText('Padaria');
+test('nota removida por outra aba não redireciona silenciosamente um item novo', async ({ seededRateio: rateio, page }) => {
+  await rateio.notes.add(removedNote.secondNote);
+  await rateio.notes.select(basicRateio.note.name);
+  const second = await rateio.newTab();
+
+  await rateio.items.name.fill(removedNote.draft.name);
+  await rateio.items.value.fill(removedNote.draft.value);
+  await second.notes.remove(basicRateio.note.name);
+  await expect(rateio.storageWarning).toContainText(warnings.remoteChange);
+
+  await rateio.items.submit();
+  await expect(rateio.storageWarning).toContainText(warnings.conflict);
+  await expect(rateio.items.name).toHaveValue(removedNote.draft.name);
+  await expect(rateio.items.value).toHaveValue(removedNote.draft.value);
+  const remote = await readState(page);
+  expect(remote.notes.map(note => ({ name: note.name, items: note.items.length }))).toEqual(removedNote.expected.notes);
+
+  await rateio.items.clear();
+  await expect(rateio.items.name).toHaveValue('');
+  await expect(rateio.notes.rows).toHaveCount(1);
+  await expect(rateio.notes.rows).toContainText(removedNote.secondNote.name);
 });

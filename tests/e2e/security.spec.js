@@ -1,28 +1,27 @@
-const { test, expect, openApp } = require('../fixtures/rateio.fixture');
-const { addPeople, addNote, addItem, peopleDialog } = require('../helpers/rateio-ui');
-const { waitForSettled } = require('../helpers/interactions');
+const { test, expect } = require('../fixtures/e2e/rateio.fixture');
+const { security: scenario } = require('../fixtures/e2e/data/people.data');
+const { rejectUnexpectedDialogs } = require('../support/browser');
 const { brl } = require('../helpers/currency');
 
-test('nomes com apóstrofos e HTML são texto; editar pessoa preserva foco e vínculos', async ({ page }) => {
-  const payload = "D'Ávila <img src=x onerror=alert(1)>";
-  await openApp(page);
-  page.on('dialog', async dialog => { await dialog.dismiss(); throw Error('Diálogo inesperado: '+dialog.message()) });
-  await addPeople(page, [payload, 'Bia']);
-  await addNote(page, 'Mercado', payload);
-  await addItem(page, 'Compra', '10');
-  await page.getByRole('button', { name: 'Gerenciar pessoas' }).click();
-  const row = page.getByTestId('person-row').filter({ hasText: payload });
-  await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Editar' }).click();
-  const field = page.getByTestId('person-edit').getByRole('textbox', { name: 'Nome da pessoa' });
+test('nomes com apóstrofos e HTML são texto; editar pessoa preserva foco e vínculos', async ({ rateio, page }) => {
+  await rateio.open();
+  rejectUnexpectedDialogs(page);
+  await rateio.people.addMany(scenario.people);
+  await rateio.notes.add(scenario.note);
+  await rateio.items.add(scenario.item);
+
+  await rateio.people.open();
+  await expect(rateio.people.row(scenario.payload)).toBeVisible();
+  await rateio.people.startEdit(scenario.payload);
+  const field = rateio.people.edit.name;
   await field.fill('');
-  await field.pressSequentially("D'Ávila");
+  await field.pressSequentially(scenario.updatedName);
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("D'Ávila");
-  await page.getByTestId('person-edit').getByRole('button', { name: 'Salvar' }).click();
-  await waitForSettled(page);
-  await peopleDialog(page).getByRole('button', { name: 'Fechar' }).click();
-  await expect(page.getByTestId('notesList')).toContainText("D'Ávila");
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('10,00'));
-  await expect(page.getByTestId('itemsList').getByRole('img')).toHaveCount(0);
+  await expect(field).toHaveValue(scenario.updatedName);
+  await rateio.people.saveEdit();
+  await rateio.people.close();
+
+  await expect(rateio.notes.list).toContainText(scenario.updatedName);
+  await expect(rateio.summary.total).toHaveText(brl(scenario.expected.total));
+  await expect(rateio.items.images).toHaveCount(0);
 });

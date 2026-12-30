@@ -1,49 +1,25 @@
-const { readFileSync } = require('node:fs');
-const { runInNewContext } = require('node:vm');
+const harnessConfig = {
+  origin: 'https://rateio.test',
+  scope: 'https://rateio.test/',
+  cacheKeys: ['other-app', 'rateio-pwa-v9', 'rateio-pwa-v13'],
+  cachedShell: { path: './index.html', body: 'app shell' },
+  fetchError: 'offline'
+};
 
-function createServiceWorkerHarness() {
-  const handlers = {};
-  const deleted = [];
-  const precached = [];
-  let claimed = false;
-  let skipped = false;
+const precache = ['./index.html', './app.js', './rateio-core.js', './manifest.json'];
+const activation = {
+  expectedDeleted: ['rateio-pwa-v9'],
+  message: { data: { type: 'SKIP_WAITING' } }
+};
+const fallback = {
+  navigation: { url: 'https://rateio.test/rota', method: 'GET', mode: 'navigate' },
+  script: { url: 'https://rateio.test/app.js', method: 'GET', mode: 'cors' },
+  missing: { url: 'https://rateio.test/missing.js', method: 'GET', mode: 'cors' },
+  expected: { shell: 'app shell', scriptType: 'error' }
+};
+const ignoredRequests = [
+  { url: 'https://other.test/', method: 'GET', mode: 'navigate' },
+  { url: 'https://rateio.test/', method: 'POST', mode: 'navigate' }
+];
 
-  const cache = {
-    addAll: async assets => precached.push(...assets),
-    match: async request => request === './index.html' ? new Response('app shell') : undefined
-  };
-
-  runInNewContext(readFileSync(require.resolve('../../../service-worker.js'), 'utf8'), {
-    self: {
-      location: { origin: 'https://rateio.test' },
-      registration: { scope: 'https://rateio.test/' },
-      addEventListener: (name, handler) => handlers[name] = handler,
-      clients: { claim: async () => { claimed = true; } },
-      skipWaiting: async () => { skipped = true; }
-    },
-    caches: {
-      open: async () => cache,
-      keys: async () => ['other-app', 'rateio-pwa-v9', 'rateio-pwa-v13'],
-      delete: async key => deleted.push(key)
-    },
-    URL,
-    Response,
-    fetch: async () => { throw Error('offline'); }
-  });
-
-  const dispatch = (name, props = {}) => {
-    let promise;
-    handlers[name]({ ...props, waitUntil: p => promise = p, respondWith: p => promise = p });
-    return promise;
-  };
-
-  return {
-    dispatch,
-    deleted,
-    precached,
-    claimed: () => claimed,
-    skipped: () => skipped
-  };
-}
-
-module.exports = { createServiceWorkerHarness };
+module.exports = { harnessConfig, precache, activation, fallback, ignoredRequests };

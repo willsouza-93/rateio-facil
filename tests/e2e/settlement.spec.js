@@ -1,25 +1,30 @@
-const { test, expect, openApp } = require('../fixtures/rateio.fixture');
-const { addPeople, addNote, addItem } = require('../helpers/rateio-ui');
+const { test, expect } = require('../fixtures/e2e/rateio.fixture');
+const { settlement: scenario } = require('../fixtures/e2e/data/expenses.data');
 const { brl } = require('../helpers/currency');
 
-test('fluxo funcional: bloqueios iniciais, notas, rateio, centavos, plano e relatório', async ({ page }) => {
-  await openApp(page);
-  await expect(page.getByRole('button', { name: 'Adicionar nota' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Salvar item' })).toBeDisabled();
-  await addPeople(page, ['Ana', 'Bia', 'Caio']);
-  await addNote(page, 'Mercado', 'Ana');
-  await addItem(page, 'Compra', '100,00');
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('100,00'));
-  await expect(page.getByTestId('sharedShare')).toHaveText(/33,33.*33,34/);
-  await expect(page.getByTestId('person-summary').filter({ hasText: 'Ana' })).toContainText(brl('66,66'));
-  await expect(page.getByTestId('paymentPlan')).toContainText(/Bia paga.*33,33.*Ana/);
-  await expect(page.getByTestId('paymentPlan')).toContainText(/Caio paga.*33,33.*Ana/);
-  await addNote(page, 'Padaria', 'Bia');
-  await addItem(page, 'Doce', '12.90', 'Caio');
-  await expect(page.getByTestId('invoiceTotal')).toHaveText(brl('112,90'));
-  await expect(page.getByTestId('person-summary').filter({ hasText: 'Caio' })).toContainText(brl('46,23'));
+test('fluxo funcional: bloqueios iniciais, notas, rateio, centavos, plano e relatório', async ({ rateio, page }) => {
+  await rateio.open();
+  await expect(rateio.notes.addButton).toBeDisabled();
+  await expect(rateio.items.saveButton).toBeDisabled();
+
+  await rateio.people.addMany(scenario.people);
+  await rateio.notes.add(scenario.note);
+  await rateio.items.add(scenario.shared);
+
+  await expect(rateio.summary.total).toHaveText(brl(scenario.expected.sharedTotal));
+  await expect(rateio.summary.sharedShare).toHaveText(scenario.expected.shareRange);
+  await expect(rateio.summary.person(scenario.note.payer)).toContainText(brl(scenario.expected.anaCredit));
+  await expect(rateio.summary.paymentPlan).toContainText(scenario.expected.biaPayment);
+  await expect(rateio.summary.paymentPlan).toContainText(scenario.expected.caioPayment);
+
+  await rateio.notes.add(scenario.secondNote);
+  await rateio.items.add(scenario.personal);
+
+  await expect(rateio.summary.total).toHaveText(brl(scenario.expected.total));
+  await expect(rateio.summary.person(scenario.personal.owner)).toContainText(brl(scenario.expected.caioShare));
+
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByTestId('printArea')).toBeVisible();
-  await expect(page.getByTestId('printArea')).toContainText(brl('112,90'));
-  await expect(page.getByTestId('printArea')).toContainText('Doce');
+  await expect(rateio.summary.report).toBeVisible();
+  await expect(rateio.summary.report).toContainText(brl(scenario.expected.total));
+  await expect(rateio.summary.report).toContainText(scenario.personal.name);
 });
