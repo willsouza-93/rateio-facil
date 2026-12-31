@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { validateItem, removeParticipant } = require('../../rateio-core');
+const { validateItem, removeParticipant } = require('../../src/domain/ledger.mjs');
 const { validation, removal } = require('../fixtures/unit/ledger.cjs');
 
 test('validação de criação/edição: zero nomeado, dono, tipo e valor obrigatório', () => {

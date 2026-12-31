@@ -13,4 +13,14 @@ const validAmounts = [
 
 const invalidAmounts = ['', 'abc', '1e3', 'Infinity', '-10', '1,234', '1.2.3', '12,90x', '1 2', '1.000.000.000,00', null];
 
-module.exports = { validAmounts, invalidAmounts };
+const splits = [
+  { total: 2, count: 3, expected: [1, 1, 0] },
+  { total: -2, count: 3, expected: [0, -1, -1] },
+  { total: 0, count: 0, expected: [] }
+];
+
+const formattedAmount = { cents: 3334, expected: 'R$ 33,34' };
+
+const historicalAmounts = [['', 0], ['-1,00', -100]];
+
+module.exports = { validAmounts, invalidAmounts, splits, formattedAmount, historicalAmounts };
