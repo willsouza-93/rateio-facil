@@ -7,8 +7,7 @@ const historical = {
     activeNoteId: 'missing',
     expandedNotes: ['missing', 'n']
   },
-  expected: { owner: '', itemsCount: 3, activeNoteId: 'n', expandedNotes: ['n'] },
-  historicalValues: [['', 0], ['-1,00', -100]]
+  expected: { owner: '', itemsCount: 3, activeNoteId: 'n', expandedNotes: ['n'], values: ['10', '', '-1,00'] }
 };
 
 const invalidStates = ['{', 'null', '[]', '{"people":[],"notes":[null]}', '{"people":["A","a"],"notes":[]}'];

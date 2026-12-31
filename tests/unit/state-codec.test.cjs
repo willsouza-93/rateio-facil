@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { itemCents, decodeState } = require('../../rateio-core');
+const { decodeState } = require('../../src/infrastructure/state-codec.mjs');
 const { historical, invalidStates, invalidNotes } = require('../fixtures/unit/state-codec.cjs');
 
 test('migração: remove dono fantasma sem perder itens e mantém valores históricos vazios/negativos', () => {
@@ -10,9 +10,7 @@ test('migração: remove dono fantasma sem perder itens e mantém valores histó
   assert.equal(migrated.notes[0].items.length, historical.expected.itemsCount);
   assert.equal(migrated.activeNoteId, historical.expected.activeNoteId);
   assert.deepEqual(migrated.expandedNotes, historical.expected.expandedNotes);
-  for (const [value, cents] of historical.historicalValues) {
-    assert.equal(itemCents(value), cents);
-  }
+  assert.deepEqual(migrated.notes[0].items.map(item => item.value), historical.expected.values);
 });
 
 for (const raw of invalidStates) {

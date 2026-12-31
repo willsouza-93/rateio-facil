@@ -3,12 +3,10 @@ const assert = require('node:assert/strict');
 const { createServiceWorkerHarness } = require('../support/service-worker-harness.cjs');
 const { harnessConfig, precache, activation, fallback, ignoredRequests } = require('../fixtures/unit/service-worker.cjs');
 
-test('SW: pre-cache inclui scripts novos e manifest', async () => {
+test('SW: pre-cache inclui todo o shell e grafo de módulos da versão', async () => {
   const harness = createServiceWorkerHarness(harnessConfig);
   await harness.dispatch('install');
-  for (const asset of precache) {
-    assert.ok(harness.precached.includes(asset));
-  }
+  assert.deepEqual([...harness.precached].sort(), [...precache].sort());
 });
 
 test('SW: limpa apenas caches do Rateio e aguarda clients.claim', async () => {
@@ -24,8 +22,10 @@ test('SW: fallback HTML só para navegação; recurso ausente não recebe HTML',
   const harness = createServiceWorkerHarness(harnessConfig);
   const response = await harness.dispatch('fetch', { request: fallback.navigation });
   assert.equal(await response.text(), fallback.expected.shell);
-  const script = await harness.dispatch('fetch', { request: fallback.script });
-  assert.equal(script.type, fallback.expected.scriptType);
+  for (const request of fallback.scripts) {
+    const script = await harness.dispatch('fetch', { request });
+    assert.equal(script.type, fallback.expected.scriptType, request.url);
+  }
   assert.equal(harness.dispatch('fetch', { request: fallback.missing }), undefined);
 });
 

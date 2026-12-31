@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { splitCents, getSummary, getPaymentPlan, money } = require('../../rateio-core');
-const { equalShares, tinyShare, multipleNotes, reservedNames, aggregateLimit, generatedCases } = require('../fixtures/unit/calculator.cjs');
+const { getSummary, getPaymentPlan } = require('../../src/domain/settlement.mjs');
+const { equalShares, tinyShare, multipleNotes, reservedNames, aggregateLimit, generatedCases, paymentPlan, unbalanced } = require('../fixtures/unit/settlement.cjs');
 const { sum } = require('../helpers/amounts.cjs');
 
 test('rateio de R$ 100/3: cada centavo e transferência conferem', () => {
@@ -11,12 +11,11 @@ test('rateio de R$ 100/3: cada centavo e transferência conferem', () => {
   assert.equal(summary.settlements[0].balance, equalShares.expected.firstBalance);
   assert.deepEqual(getPaymentPlan(summary.settlements), equalShares.expected.payments);
   assert.equal(summary.invoiceTotal, equalShares.expected.invoiceTotal);
-  assert.equal(money(summary.shares[0]).replace(/\s/g, ' '), equalShares.expected.formattedShare);
 });
 
 test('rateio R$ 0,02/3 não cria centavos', () => {
-  assert.deepEqual(splitCents(tinyShare.cents, tinyShare.count), tinyShare.expected.shares);
   const summary = getSummary(tinyShare.notes, tinyShare.people);
+  assert.deepEqual(summary.shares, tinyShare.expected.shares);
   assert.equal(sum(summary.settlements.map(x => x.total)), tinyShare.expected.total);
   assert.equal(sum(getPaymentPlan(summary.settlements).map(x => x.amount)), tinyShare.expected.paymentsTotal);
 });
@@ -54,4 +53,14 @@ test('1000 cenários determinísticos: conservação de dinheiro, acerto integra
     }
     assert.ok([...balances.values()].every(v => v === 0), 'cenário ' + index);
   }
+});
+
+test('plano concilia saldos diretamente, sem consultar despesas nem alterar entradas', () => {
+  const original = structuredClone(paymentPlan.settlements);
+  assert.deepEqual(getPaymentPlan(paymentPlan.settlements), paymentPlan.expected);
+  assert.deepEqual(paymentPlan.settlements, original);
+});
+
+test('plano rejeita saldos não conciliados', () => {
+  assert.throws(() => getPaymentPlan(unbalanced), /Saldo não conciliado/);
 });

@@ -1,5 +1,17 @@
-const CACHE_NAME = "rateio-pwa-v13";
-const ASSETS = ["./", "./index.html", "./rateio-core.js", "./app.js", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "rateio-pwa-v14";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./app.js",
+  "./src/domain/money.mjs",
+  "./src/domain/ledger.mjs",
+  "./src/domain/allocation.mjs",
+  "./src/domain/settlement.mjs",
+  "./src/infrastructure/state-codec.mjs",
+  "./src/application/drafts.mjs",
+  "./manifest.json",
+  "./icon.svg"
+];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));

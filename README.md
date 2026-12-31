@@ -13,6 +13,21 @@ npm run serve
 
 Abra http://127.0.0.1:4173. O servidor de teste serve somente os arquivos do aplicativo.
 
+## Núcleo modular
+
+O aplicativo usa ES Modules nativos, sem bundler e sem dependências de runtime. Os testes e o servidor continuam em CommonJS no Node.js 24.
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| `src/domain/money.mjs` | Interpretação e formatação de centavos, divisão determinística |
+| `src/domain/ledger.mjs` | Validação de novos itens e remoção de participantes |
+| `src/domain/allocation.mjs` | Alocação igualitária/pessoal e registro dos adiantamentos |
+| `src/domain/settlement.mjs` | Resumo com saldos e plano de transferências |
+| `src/infrastructure/state-codec.mjs` | Leitura, validação e normalização de dados persistidos |
+| `src/application/drafts.mjs` | Compatibilidade de rascunhos diante de alterações remotas |
+
+`app.js` importa as operações que utiliza diretamente. O domínio não depende do navegador, do codec ou da aplicação. A chave e o formato de armazenamento permanecem inalterados; atualizar os ativos do PWA não migra os dados. O restante de `app.js` será modularizado na fase seguinte.
+
 ## Testes automatizados
 
 ```sh

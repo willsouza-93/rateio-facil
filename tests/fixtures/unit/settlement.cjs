@@ -7,16 +7,13 @@ const equalShares = {
     shares: [3334, 3333, 3333],
     firstBalance: -6666,
     payments: [{ from: 'Bia', to: 'Ana', amount: 3333 }, { from: 'Caio', to: 'Ana', amount: 3333 }],
-    invoiceTotal: 10000,
-    formattedShare: 'R$ 33,34'
+    invoiceTotal: 10000
   }
 };
 
 const tinyShare = {
   people: ['Ana', 'Bia', 'Caio'],
   notes: [makeNote('n', 'Caio', [makeItem('i', '0,02')])],
-  cents: 2,
-  count: 3,
   expected: { shares: [1, 1, 0], total: 2, paymentsTotal: 2 }
 };
 
@@ -62,4 +59,24 @@ function* generatedCases() {
   }
 }
 
-module.exports = { equalShares, tinyShare, multipleNotes, reservedNames, aggregateLimit, generatedCases };
+const paymentPlan = {
+  settlements: [
+    { person: 'A', balance: 250 },
+    { person: 'B', balance: -100 },
+    { person: 'C', balance: 0 },
+    { person: 'D', balance: -300 },
+    { person: 'E', balance: 150 }
+  ],
+  expected: [
+    { from: 'A', to: 'B', amount: 100 },
+    { from: 'A', to: 'D', amount: 150 },
+    { from: 'E', to: 'D', amount: 150 }
+  ]
+};
+
+const unbalanced = [
+  { person: 'A', balance: 100 },
+  { person: 'B', balance: -99 }
+];
+
+module.exports = { equalShares, tinyShare, multipleNotes, reservedNames, aggregateLimit, generatedCases, paymentPlan, unbalanced };

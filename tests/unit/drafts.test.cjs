@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { canRebaseDrafts } = require('../../rateio-core');
+const { canRebaseDrafts } = require('../../src/application/drafts.mjs');
 const { independentChanges, changedNote, changedItem, removedReferences } = require('../fixtures/unit/drafts.cjs');
 
 test('rebase: mudanças independentes preservam todos os rascunhos', () => {

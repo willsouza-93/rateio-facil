@@ -1,6 +1,6 @@
 # Rateio Fácil — arquitetura e plano de evolução
 
-**Status:** direção arquitetural acordada em 29/12/2026. A modularização e os requisitos novos são alvo de PRs futuros; este documento não modifica a aplicação. Referência técnica inicial: `main` no merge do PR #7 (`4828e6782a514379c06d87080d8d7221f7f01568`).
+**Status:** direção arquitetural acordada em 29/12/2026. A extração inicial do núcleo (Fase 2) segue a fronteira descrita em 3.3; a modularização da aplicação/UI e os requisitos novos serão entregues em incrementos posteriores. Referência técnica inicial: `main` no merge do PR #7 (`4828e6782a514379c06d87080d8d7221f7f01568`).
 
 [Contexto de domínio](../CONTEXT.md) · [Especificação e critérios de aceite](SPEC.md)
 
@@ -18,7 +18,7 @@ A complexidade adicional do Réveillon está na alocação das despesas e no ace
 
 Consequências: a entrada da aplicação coordena a composição; regras puras não importam o navegador; mudanças de interface não reescrevem cálculos; o módulo de persistência concentra as garantias de leitura/gravação. A arquitetura modular não implica criar um arquivo para cada função.
 
-## 2. Diagnóstico da base atual
+## 2. Diagnóstico da base inicial (PR #7)
 
 A aplicação estática funciona em um contexto de rateio por navegador/origem. A refatoração deve preservar a entrega do PR #7 antes de evoluir o domínio.
 
@@ -119,6 +119,29 @@ As funcionalidades de períodos, atividades, grupos, dependentes, pagamentos e p
 | Publicação (futuro) | Publicar projeção autorizada de uma revisão / consultar revisão publicada | Isola a rede do domínio e da persistência local; não expõe os rascunhos da sessão. |
 
 Os nomes e assinaturas finais dependem da implementação de cada incremento. A intenção é uma interface pública pequena, que esconda o algoritmo e permita testar o módulo pelo seu comportamento, não uma camada de abstrações para cada operação.
+
+### 3.3 Primeiro incremento do núcleo (Fase 2)
+
+A implementação preservadora usa ES Modules com extensão `.mjs` nos módulos do núcleo para manter os limites explícitos sem alterar o formato CommonJS de configuração, fixtures e testes do Node 24. No navegador, `app.js` é carregado com `type="module"`. A exportação global/CommonJS de `rateio-core.js` deixa de existir; consumidores importam diretamente os módulos responsáveis.
+
+```mermaid
+flowchart TD
+    App["app.js (composição ainda provisória)"] --> Money["domain/money"]
+    App --> Ledger["domain/ledger"]
+    App --> Settlement["domain/settlement"]
+    App --> Codec["infrastructure/state-codec"]
+    App --> Drafts["application/drafts"]
+    Ledger --> Money
+    Settlement --> Allocation["domain/allocation"]
+    Codec --> Allocation
+    Codec --> Money
+    Allocation --> Money
+```
+
+- `allocateExpenses(notes, people)` produz cotas, despesas pessoais, valores adiantados e referências de itens em ordem estável, sem saldos ou transferências. `getSummary` compõe esse resultado com os saldos legados; `getPaymentPlan` recebe apenas os saldos. O codec valida os valores agregados pela mesma alocação, sem precisar produzir um plano de acerto.
+- `ledger` concentra as regras de criação/edição de itens e remoção de participante existentes. `money` distingue a leitura tolerante de valores históricos da validação de novos valores. `drafts` permanece uma política pura da camada de aplicação.
+- Chave, estrutura de estado e comportamento de cálculo não mudam. Saldo legado positivo indica valor a pagar, e negativo indica crédito. A versão do cache PWA muda juntamente com o grafo de módulos; o servidor de testes permite apenas os ativos da aplicação.
+- Não são introduzidos modelos novos de rateio, períodos, grupos, pesos ou publicação. A estrutura de `app.js` será tratada na Fase 3.
 
 ## 4. Modelo conceitual do alvo
 
