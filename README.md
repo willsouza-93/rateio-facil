@@ -27,6 +27,17 @@ npm run test:e2e -- --project=chromium
 - **E2E (Playwright):** CRUD, arredondamento, relatório para impressão, persistência, conflito entre abas, erros de armazenamento, segurança de entradas, foco/teclado, responsividade e modo offline.
 - **CI:** GitHub Actions executa unidade e E2E nos projetos Chromium, Firefox, WebKit e Chromium mobile (emulação). Relatórios HTML, screenshots e traces de falhas ficam nos artefatos da execução. O teste offline é executado no Chromium desktop.
 
+### Organização da suíte
+
+- `tests/unit/` e `tests/e2e/`: cenários e asserções por responsabilidade.
+- `tests/pages/`: Page Object Model do Rateio Fácil, composto por componentes de pessoas, notas, itens e resumo. Locators e ações de interface permanecem nesses módulos; asserções de negócio ficam nos specs.
+- `tests/fixtures/unit/`: builders, entradas, resultados esperados e cenários determinísticos dos unitários.
+- `tests/fixtures/e2e/`: fixtures Playwright e dados de cada contexto em `data/`. `rateio` fornece a página sem navegar; `seededRateio` prepara um rateio básico na página da própria execução. Cenários que controlam a navegação inicial, como falha de armazenamento ou offline, usam setup explícito.
+- `tests/helpers/`: utilitários puros reutilizáveis.
+- `tests/support/`: servidor estático, interações técnicas, acesso e fault injection de armazenamento, PWA e harness do service worker.
+
+Execute os níveis de teste independentemente com os comandos acima. Não há um comando agregado; a CI já executa unidade e E2E em jobs separados. Não há retries automáticos e o paralelismo utiliza dois workers por execução.
+
 Para diagnosticar localmente com um Chromium externo, a variável opcional `CHROMIUM_PATH` aponta para o executável; use somente os projetos Chromium nesse modo. O padrão da CI utiliza os navegadores instalados pelo Playwright.
 
 ## Regras de valores e persistência

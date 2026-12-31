@@ -257,15 +257,22 @@ tests/
 │   ├── responsiveness.spec.js
 │   ├── security.spec.js
 │   └── pwa.spec.js
+├── pages/
+│   ├── rateio.page.js
+│   └── components/
 ├── fixtures/
+│   ├── e2e/
+│   │   ├── rateio.fixture.js
+│   │   └── data/
+│   └── unit/
 ├── helpers/
 └── support/
-    └── server.js
+    └── server.cjs
 ```
 
 - **Unitário:** módulos puros por sua interface pública. Tabelas de casos e testes determinísticos de propriedades (conservação de centavos, saldos somando zero, interseções, determinismo, atribuição de responsabilidade); validação de dados históricos e contratos do service worker.
 - **Integração:** sessão e persistência através de seus contratos, com adaptador de memória controlável e cenários de conflito/erro/revisão; teste da implementação real do navegador quando necessário. Fakes não demonstram atomicidade real de Web Locks ou funcionamento offline; estes permanecem cobertos em navegador.
-- **E2E:** jornadas essenciais por funcionalidade e perfil, reais no navegador, estados de erro e UX, incluindo publicação somente quando implementada. Fixtures para preparação, helpers apenas quando reutilizáveis, objetos/componentes de página quando agregarem coesão (sem God Page). Locators semânticos, isolamento, Arrange/Act/Assert, sem sleeps fixos.
+- **E2E:** jornadas essenciais por funcionalidade e perfil, reais no navegador, estados de erro e UX, incluindo publicação somente quando implementada. Page Object Model composto por componentes (sem God Page): locators e ações encapsulados em pages; cenários e asserções de negócio permanecem nos specs. Fixtures Playwright de escopo por teste preparam a sessão e fixtures de dados por contexto fornecem entradas e resultados esperados independentes do cálculo de produção. Helpers apenas para utilitários reutilizáveis; support concentra servidor, instrumentação, fault injection e harnesses técnicos. Locators semânticos, isolamento, Arrange/Act/Assert, sem sleeps fixos. Preservar ações de navegador explícitas necessárias à finalidade de um teste (por exemplo, teclado, viewport, offline ou impressão).
 - **Não funcionais:** reusar regressões de segurança de entrada, acessibilidade, responsividade, concorrência, offline e cross-browser; adicionar metas de desempenho/volume apenas quando acordadas.
 
 Matriz mínima de cobertura futura (IDs de [SPEC.md](SPEC.md)):
